@@ -42,8 +42,9 @@ fn make_device_column(
         let expander = gtk::TreeExpander::new();
         expander.set_indent_for_depth(true);
         expander.set_indent_for_icon(false);
-        let icon = gtk::Label::new(None);
-        icon.add_css_class("device-badge");
+        let icon = gtk::Image::new();
+        icon.set_pixel_size(16);
+        icon.add_css_class("device-icon");
         let label = gtk::Label::new(None);
         label.set_xalign(0.0);
         label.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -95,9 +96,12 @@ fn make_device_column(
         if let Some(icon) = container
             .first_child()
             .and_then(|child| child.next_sibling())
-            .and_then(|child| child.downcast::<gtk::Label>().ok())
+            .and_then(|child| child.downcast::<gtk::Image>().ok())
         {
-            icon.set_text(&data.icon);
+            match crate::icon::texture(&data.icon) {
+                Some(texture) => icon.set_paintable(Some(&texture)),
+                None => icon.set_icon_name(Some("applications-system-symbolic")),
+            }
         }
         container.remove_css_class("tree-child");
         if tree_row.depth() > 0 {

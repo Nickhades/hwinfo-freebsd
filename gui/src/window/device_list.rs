@@ -26,6 +26,7 @@ pub struct RowsView {
     pub view: gtk::ColumnView,
     show_all: Cell<bool>,
     filter: Cell<DeviceFilter>,
+    search: RefCell<String>,
     expanded: Rc<RefCell<HashSet<String>>>,
     initialized: Cell<bool>,
 }
@@ -65,6 +66,7 @@ impl RowsView {
             view,
             show_all: Cell::new(false),
             filter: Cell::new(DeviceFilter::All),
+            search: RefCell::new(String::new()),
             expanded,
             locations,
             initialized: Cell::new(false),
@@ -75,7 +77,9 @@ impl RowsView {
         self.root_store.remove_all();
         self.children.borrow_mut().clear();
         self.locations.borrow_mut().clear();
-        for root in super::tree_model::build(model, self.show_all.get(), self.filter.get()) {
+        let search = self.search.borrow().clone();
+        for root in super::tree_model::build(model, self.show_all.get(), self.filter.get(), &search)
+        {
             self.install(None, root);
         }
         let first_population = !self.initialized.replace(true);
@@ -83,10 +87,14 @@ impl RowsView {
             let tree_model = self.tree_model.clone();
             let expanded = self.expanded.clone();
             move || {
-                if first_population {
-                    expand_bus_roots(&tree_model, &expanded);
+                if search.is_empty() {
+                    if first_population {
+                        expand_bus_roots(&tree_model, &expanded);
+                    } else {
+                        restore_expanded(&tree_model, &expanded);
+                    }
                 } else {
-                    restore_expanded(&tree_model, &expanded);
+                    expand_all(&tree_model);
                 }
             }
         });
@@ -134,6 +142,10 @@ impl RowsView {
 
     pub fn set_filter(&self, filter: DeviceFilter) {
         self.filter.set(filter);
+    }
+
+    pub fn set_search(&self, query: &str) {
+        *self.search.borrow_mut() = query.to_owned();
     }
 
     pub fn set_initial_expanded(&self, ids: HashSet<String>) {
@@ -201,4 +213,27 @@ fn strip_badge(subtitle: &str) -> &str {
         }
     }
     subtitle
+}
+
+fn expand_all(tree_model: &gtk::TreeListModel) {
+    for position in 0..tree_model.n_items() {
+        let Some(row) = tree_model.child_row(position) else {
+            continue;
+        };
+        expand_all_row(&row);
+    }
+}
+
+fn expand_all_row(row: &gtk::TreeListRow) {
+    if row.is_expandable() {
+        row.set_expanded(true);
+    }
+    let Some(children) = row.children() else {
+        return;
+    };
+    for position in 0..children.n_items() {
+        if let Some(child) = row.child_row(position) {
+            expand_all_row(&child);
+        }
+    }
 }

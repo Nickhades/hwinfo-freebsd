@@ -5,14 +5,16 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use gtk::cairo::{Context, LineCap, LineJoin, LinearGradient};
+
+use super::multi_chart_hover;
 use gtk::prelude::*;
 use gtk4 as gtk;
 
 pub type ChartColor = (f64, f64, f64);
 
-struct Series {
-    color: ChartColor,
-    points: VecDeque<f64>,
+pub(crate) struct Series {
+    pub(crate) color: ChartColor,
+    pub(crate) points: VecDeque<f64>,
 }
 
 pub struct MultiChart {
@@ -40,9 +42,19 @@ impl MultiChart {
             })
             .collect();
         let series = Rc::new(RefCell::new(series));
+        let hovered: Rc<RefCell<Option<usize>>> = Rc::new(RefCell::new(None));
+        let labels: Rc<Vec<String>> = Rc::new(specs.iter().map(|(name, _)| name.clone()).collect());
+        multi_chart_hover::attach(&area, hovered.clone(), labels, series.clone());
         let draw_series = series.clone();
+        let draw_hovered = hovered.clone();
         area.set_draw_func(move |_area, cr, w, h| {
-            draw(cr, w, h, &draw_series.borrow());
+            draw(
+                cr,
+                w,
+                h,
+                &draw_series.borrow(),
+                draw_hovered.borrow().as_ref().copied(),
+            );
         });
         Self {
             area,
@@ -66,7 +78,7 @@ impl MultiChart {
     }
 }
 
-fn draw(cr: &Context, width: i32, height: i32, series: &[Series]) {
+fn draw(cr: &Context, width: i32, height: i32, series: &[Series], hovered: Option<usize>) {
     let w = f64::from(width);
     let h = f64::from(height);
     let pad = 8.0;
@@ -156,5 +168,24 @@ fn draw(cr: &Context, width: i32, height: i32, series: &[Series]) {
             }
         }
         let _ = cr.stroke();
+    }
+
+    // 悬浮十字准星：竖线 + 每个序列当前点。
+    if let Some(index) = hovered {
+        if max_len >= 2 && index < max_len {
+            let x = x_of(index, max_len);
+            cr.set_source_rgba(0.55, 0.58, 0.63, 0.55);
+            cr.set_line_width(1.0);
+            cr.move_to(x, pad);
+            cr.line_to(x, h - pad);
+            let _ = cr.stroke();
+            for item in &data {
+                if let Some(value) = item.points.get(index) {
+                    cr.set_source_rgb(item.color.0, item.color.1, item.color.2);
+                    cr.arc(x, y_of(*value), 2.5, 0.0, std::f64::consts::TAU);
+                    let _ = cr.fill();
+                }
+            }
+        }
     }
 }

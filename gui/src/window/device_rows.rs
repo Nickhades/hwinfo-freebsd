@@ -83,7 +83,7 @@ pub fn usb_row(index: usize, usb: &UsbDevice) -> RowData {
             usb.speed_name(),
             usb.bus
         ),
-        icon: "🔌".to_owned(),
+        icon: "usb".to_owned(),
         json: serde_json::to_string_pretty(usb).unwrap_or_default(),
     }
 }
@@ -104,7 +104,7 @@ pub fn storage_row(index: usize, disk: &StorageDevice) -> RowData {
             disk.driver.as_deref().unwrap_or("-"),
             disk.partitions.len()
         ),
-        icon: "💾".to_owned(),
+        icon: "storage".to_owned(),
         json: serde_json::to_string_pretty(disk).unwrap_or_default(),
     }
 }
@@ -133,29 +133,29 @@ pub fn group_row(
 fn icon_for(class: &str, name: &str, desc: &str) -> &'static str {
     let text = format!("{name} {desc}").to_lowercase();
     if text.contains("xhci") || text.contains("ehci") || text.contains("uhub") {
-        return "🔌";
+        return "usb";
     }
     if text.contains("hostb") || text.contains("pcib") || text.contains("pci-pci") {
-        return "🔗";
+        return "bridge";
     }
     if text.contains("nvme") || text.contains("nda") {
-        return "💾";
+        return "disk";
     }
     if text.contains("vga") || text.contains("display") || text.contains("3d") {
-        return "🖥";
+        return "display";
     }
     if text.contains("ethernet") || text.contains("network") || text.contains("wireless") {
-        return "🌐";
+        return "network";
     }
     if text.contains("audio") {
-        return "🔊";
+        return "audio";
     }
     match class {
-        "pci" => "🧩",
-        "usb" => "🔌",
-        "cpu" => "🧠",
-        "storage" => "💾",
-        _ => "🔧",
+        "pci" => "chip",
+        "usb" => "usb",
+        "cpu" => "cpu",
+        "storage" => "storage",
+        _ => "tool",
     }
 }
 

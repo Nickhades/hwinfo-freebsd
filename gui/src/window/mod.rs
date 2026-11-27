@@ -37,6 +37,7 @@ mod tabs;
 mod timers;
 pub(crate) mod tree_expand;
 pub(crate) mod tree_model;
+mod tree_query;
 mod wire;
 
 pub struct AppState {
@@ -95,6 +96,7 @@ pub fn build(app: &gtk::Application) {
         detail,
         show_all,
         filter,
+        search,
     } = tabs;
     if let Ok(tab) = std::env::var("HWINFO_TAB") {
         stack.set_visible_child_name(&tab);
@@ -152,6 +154,15 @@ pub fn build(app: &gtk::Application) {
             gtk::glib::Propagation::Proceed
         });
     }
+    // 设备页：实时搜索（名称 / 描述 / 驱动 / PNP ID）
+    {
+        let state = state.clone();
+        search.connect_search_changed(move |entry| {
+            state.rows.set_search(&entry.text());
+            state.rows.populate(&state.model.borrow());
+        });
+    }
+
     // 设备页：快捷过滤（全部 / 仅存储 / 仅网络）
     {
         let state = state.clone();

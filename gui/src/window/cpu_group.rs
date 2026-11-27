@@ -15,6 +15,6 @@ pub fn group_row(cpus: &[&DeviceInfo], brand: Option<&str>) -> super::device_row
         name,
         "cpu",
         "展开查看逻辑核心 / 聚合详情".to_owned(),
-        "🧠",
+        "cpu",
     )
 }

@@ -14,6 +14,7 @@ pub mod distribution;
 pub mod gpu_card;
 pub mod metric_card;
 pub mod multi_chart;
+pub mod multi_chart_hover;
 pub mod nvme_health;
 pub mod overview_page;
 pub mod sensor_bars;

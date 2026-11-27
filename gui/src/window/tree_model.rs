@@ -11,13 +11,21 @@ use core_rs::model::{DeviceClass, HardwareModel};
 use super::device_rows::{
     device_row, group_row, is_network, storage_row, usb_row, DeviceFilter, RowData, RowKind,
 };
+pub use super::tree_query::breadcrumb;
+use super::tree_query::{device_matches, disk_matches, meaningful};
 
 pub struct TreeRow {
     pub row: RowData,
     pub children: Vec<TreeRow>,
 }
 
-pub fn build(model: &HardwareModel, show_all: bool, filter: DeviceFilter) -> Vec<TreeRow> {
+pub fn build(
+    model: &HardwareModel,
+    show_all: bool,
+    filter: DeviceFilter,
+    search: &str,
+) -> Vec<TreeRow> {
+    let query = search.trim().to_lowercase();
     let mut roots = Vec::new();
 
     // CPU 聚合根（原始 16 个 cpuN 作为子行，展开后才显示）。
@@ -26,6 +34,7 @@ pub fn build(model: &HardwareModel, show_all: bool, filter: DeviceFilter) -> Vec
         .iter()
         .enumerate()
         .filter(|(_, device)| device.class == DeviceClass::Cpu)
+        .filter(|(_, device)| query.is_empty() || device_matches(device, &query))
         .collect();
     if filter == DeviceFilter::All && !cpus.is_empty() {
         let refs: Vec<&core_rs::model::DeviceInfo> = cpus.iter().map(|(_, d)| *d).collect();
@@ -42,49 +51,79 @@ pub fn build(model: &HardwareModel, show_all: bool, filter: DeviceFilter) -> Vec
     }
 
     if filter != DeviceFilter::Storage {
-        roots.extend(device_tree(model, show_all, filter));
+        roots.extend(device_tree(model, show_all, filter, &query));
     }
 
-    if filter == DeviceFilter::All && !model.usb_devices.is_empty() {
+    let usb_matches: Vec<(usize, &core_rs::model::UsbDevice)> = model
+        .usb_devices
+        .iter()
+        .enumerate()
+        .filter(|(_, usb)| {
+            query.is_empty()
+                || usb.display_name().to_lowercase().contains(&query)
+                || usb.vendor_product().contains(&query)
+                || usb
+                    .manufacturer
+                    .as_deref()
+                    .unwrap_or("")
+                    .to_lowercase()
+                    .contains(&query)
+                || usb
+                    .product
+                    .as_deref()
+                    .unwrap_or("")
+                    .to_lowercase()
+                    .contains(&query)
+                || usb
+                    .serial
+                    .as_deref()
+                    .unwrap_or("")
+                    .to_lowercase()
+                    .contains(&query)
+        })
+        .collect();
+    if filter == DeviceFilter::All && !usb_matches.is_empty() {
         let group = group_row(
             RowKind::UsbGroup,
             "usb-group",
             "USB 设备（libusb）".to_owned(),
             "usb",
-            format!("{} 个设备 · 展开查看描述符", model.usb_devices.len()),
-            "🔌",
+            format!("{} 个设备 · 展开查看描述符", usb_matches.len()),
+            "usb",
         );
         roots.push(TreeRow {
             row: group,
-            children: model
-                .usb_devices
+            children: usb_matches
                 .iter()
-                .enumerate()
                 .map(|(index, usb)| TreeRow {
-                    row: usb_row(index, usb),
+                    row: usb_row(*index, usb),
                     children: Vec::new(),
                 })
                 .collect(),
         });
     }
 
-    if filter != DeviceFilter::Network && !model.storage.is_empty() {
+    let storage_matches: Vec<(usize, &core_rs::model::StorageDevice)> = model
+        .storage
+        .iter()
+        .enumerate()
+        .filter(|(_, disk)| query.is_empty() || disk_matches(disk, &query))
+        .collect();
+    if filter != DeviceFilter::Network && !storage_matches.is_empty() {
         let group = group_row(
             RowKind::StorageGroup,
             "storage-group",
             "存储磁盘".to_owned(),
             "storage",
-            format!("{} 块磁盘 · 展开查看分区", model.storage.len()),
-            "💾",
+            format!("{} 块磁盘 · 展开查看分区", storage_matches.len()),
+            "storage",
         );
         roots.push(TreeRow {
             row: group,
-            children: model
-                .storage
+            children: storage_matches
                 .iter()
-                .enumerate()
                 .map(|(index, disk)| TreeRow {
-                    row: storage_row(index, disk),
+                    row: storage_row(*index, disk),
                     children: Vec::new(),
                 })
                 .collect(),
@@ -94,7 +133,12 @@ pub fn build(model: &HardwareModel, show_all: bool, filter: DeviceFilter) -> Vec
     roots
 }
 
-fn device_tree(model: &HardwareModel, show_all: bool, filter: DeviceFilter) -> Vec<TreeRow> {
+fn device_tree(
+    model: &HardwareModel,
+    show_all: bool,
+    filter: DeviceFilter,
+    query: &str,
+) -> Vec<TreeRow> {
     let mut children_of: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut roots = Vec::new();
     for (index, device) in model.devices.iter().enumerate() {
@@ -121,6 +165,7 @@ fn device_tree(model: &HardwareModel, show_all: bool, filter: DeviceFilter) -> V
             &children_of,
             show_all,
             filter,
+            query,
             &mut visited,
         ));
     }
@@ -133,6 +178,7 @@ fn build_visible(
     children_of: &HashMap<usize, Vec<usize>>,
     show_all: bool,
     filter: DeviceFilter,
+    query: &str,
     visited: &mut HashSet<usize>,
 ) -> Vec<TreeRow> {
     if !visited.insert(index) {
@@ -150,12 +196,14 @@ fn build_visible(
                 children_of,
                 show_all,
                 filter,
+                query,
                 visited,
             ));
         }
     }
 
-    if !show_all && !meaningful(device) {
+    let query_match = query.is_empty() || device_matches(device, query);
+    if !show_all && !meaningful(device) && query.is_empty() {
         return child_rows; // 隐藏节点，但把可见子设备提升
     }
     if !show_all && device.class == DeviceClass::Cpu {
@@ -165,7 +213,7 @@ fn build_visible(
         DeviceFilter::All => true,
         DeviceFilter::Storage => false,
         DeviceFilter::Network => is_network(device),
-    };
+    } && query_match;
     if !matches && child_rows.is_empty() {
         return Vec::new();
     }
@@ -191,57 +239,4 @@ fn build_visible(
         row,
         children: child_rows,
     }]
-}
-
-/// 默认只显示对普通用户有意义的节点；内部 acpi/hwp 节点降噪。
-fn meaningful(device: &core_rs::model::DeviceInfo) -> bool {
-    let name = device.name.as_deref().unwrap_or("").to_ascii_lowercase();
-    if name.is_empty() || name.contains("未命名") || name == "(unnamed)" {
-        return false;
-    }
-    if name.starts_with("acpi")
-        || name.starts_with("hwpsate")
-        || name.starts_with("nexus")
-        || name.starts_with("ram")
-        || name.starts_with("isab")
-        || name.starts_with("pci_link")
-        || name.starts_with("atdma")
-        || name.starts_with("atkbdc")
-        || name.starts_with("ig4iic")
-    {
-        return false;
-    }
-    // ACPI 的 pci0/pci1 是中间总线节点；隐藏后 hostb0/pcib1 会提升为可见层级。
-    if name.starts_with("pci") && name[3..].chars().all(|c| c.is_ascii_digit()) && name.len() > 3 {
-        return false;
-    }
-    if device.class != DeviceClass::Unknown {
-        return true;
-    }
-    // unknown 只保留明确的总线/桥/控制器名称；不做驱动白名单。
-    const BUS_PREFIX: [&str; 6] = ["hostb", "pcib", "xhci", "ehci", "uhub", "usb"];
-    BUS_PREFIX.iter().any(|prefix| name.starts_with(prefix))
-}
-
-/// 详情面包屑：只显示默认视图里可见的祖先，跳过 acpi0/pci0 等内部节点。
-pub fn breadcrumb(model: &HardwareModel, index: usize) -> Vec<String> {
-    let mut names = Vec::new();
-    let mut current = Some(index);
-    let mut seen = HashSet::new();
-    while let Some(idx) = current {
-        if !seen.insert(idx) {
-            break;
-        }
-        let Some(device) = model.devices.get(idx) else {
-            break;
-        };
-        if meaningful(device) || idx == index {
-            if let Some(name) = device.name.clone().filter(|name| !name.is_empty()) {
-                names.push(name);
-            }
-        }
-        current = device.parent.map(|parent| parent as usize);
-    }
-    names.reverse();
-    names
 }

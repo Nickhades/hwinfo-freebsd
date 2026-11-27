@@ -105,12 +105,13 @@ gui/src/{main,app}.rs,
                      row_context,devd,wire,status_bar,state,header,timers}.rs,
              theme/{mod,light,dark}.rs, icon/mod.rs,
              widgets/{mod,battery_card,battery_trend,gpu_card,smart_bar,sensor_card,multi_chart,
-                      sensor_chart,sensor_bars,metric_card,distribution,system_info_card,
+                      sensor_chart,sensor_bars,multi_chart_hover,metric_card,distribution,
+                      system_info_card,
                       nvme_health,overview_page,sensor_page,storage_page,storage_protocol,
                       detail_common,detail_cpu,detail_cpu_group,detail_device,
                       detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover}.png
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
@@ -420,6 +421,19 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   传感器页实时更新；状态显示电量/循环/功耗/充放电。
 - **验证**：28 项测试、fmt/clippy 全绿；截图 `gui-v35-overview.png`、`gui-v35-sensors.png`、
   `gui-v35-tree.png`、`gui-v35-nvidia.png`、`gui-v35-battery-trend.png`。
+
+### UI v5 第一批（v3.6 开发中，本地）
+
+- **图标**：`assets/icons/*.svg` 统一线框图标（cpu/bridge/disk/display/network/usb/audio/chip/
+  storage/tool），`gui/src/icon/mod.rs` 内嵌 + thread-local texture 缓存；树行改为
+  `gtk::Image`，不再用 Emoji。`.tree-child` 改为虚线。
+- **搜索**：设备页 `GtkSearchEntry`，按 name/desc/driver/pnpinfo/location 与 USB/磁盘字段
+  实时过滤，保留祖先路径并自动展开；清空恢复原展开状态（搜索期间展开全部）。
+- **图表交互**：`multi_chart_hover.rs` 十字准星 + 标准 Tooltip（时间点 + 所有 CPU/AMD GPU 值），
+  `multi_chart.rs` 负责准星绘制；Y 轴动态缩放不变。
+- 文件：`tree_model 242`、`tree_query 93`、`icon 83`、`multi_chart 191`、`hover 63`。
+- 截图：`gui-v5-search.png`、`gui-v5-chart-hover.png`。
+- **未做**：传感器 Pin/自定义监控、HeaderBar 菜单、右侧 Grid 化详情、底部全局状态栏。
 
 ### ASan/UBSan 验证（v3.5，2026-11-28）
 

@@ -18,6 +18,7 @@ pub struct Tabs {
     pub detail: gtk::Box,
     pub show_all: gtk::Switch,
     pub filter: gtk::DropDown,
+    pub search: gtk::SearchEntry,
 }
 
 pub fn build() -> Tabs {
@@ -64,6 +65,10 @@ pub fn build() -> Tabs {
     label.add_css_class("section-title");
     let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     spacer.set_hexpand(true);
+    let search = gtk::SearchEntry::new();
+    search.set_placeholder_text(Some("搜索设备 / 驱动 / PNP ID"));
+    search.set_width_chars(22);
+    toolbar.append(&search);
     let filter = gtk::DropDown::from_strings(&["全部视图", "仅存储", "仅网络"]);
     filter.set_selected(0);
     filter.set_tooltip_text(Some("快速隔离存储/网络相关节点"));
@@ -95,6 +100,7 @@ pub fn build() -> Tabs {
         detail,
         show_all,
         filter,
+        search,
     }
 }
 

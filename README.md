@@ -40,6 +40,8 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
   `vgapci1` 树行 `[温度 | 负载]` 徽标每 1s 原位更新，不重建树、不丢展开状态。
   NVIDIA 先检测 `/dev/nvidiactl` 是否存在，并优先执行 `nvidia-smi`（700ms 严格超时），
   无驱动时明确显示“传感器不可用”，不伪造数据。
+- **UI v5（v3.6 开发中）**：设备页实时搜索（名称/描述/驱动/PNP ID），统一 SVG 线框图标，
+  子节点虚线层级；传感器 60s 图支持悬浮十字准星 + 全序列 Tooltip。
 - **报告导出**：顶栏一键保存完整 JSON 或 HWiNFO 风格文本（论坛求助）。
 - **热插拔**：devd `/var/run/devd.seqpacket.pipe` 事件驱动（250ms 防抖），socket 不可用时
   才回退 15s 轮询。

@@ -744,7 +744,7 @@ impl OwnedDevice {
 - **v3.5 电池/GPU**：ACPI `_BIX/_BST` 读电池健康/循环/电量；AMDGPU libdrm
   `AMDGPU_INFO_SENSOR_*` + VRAM heap 读 GPU 温度/负载/频率/显存；无 libdrm/无设备自动降级；
   GPU 温度独立紫色序列进 60s 图，树行徽标原位 splice 不重建树；NVIDIA 探测无驱动时标注不可用；
-  电池 5 分钟电量趋势图。
+  电池 5 分钟电量趋势图；UI v5 第一批：SVG 线框图标、设备实时搜索、图表十字准星/Tooltip。
 - **v3.4 可用性**：`DIOCGIDENT ↔ umass sernum` 精确映射多 USB 盘并标注协议来源；
   设备页“全部/仅存储/仅网络”过滤；窗口/Tab/过滤/刷新率/展开状态写入
   `~/.config/hwinfo-freebsd/config.ini`。
