@@ -292,7 +292,8 @@ C1 `-lusb20`→`-lusb`；C2 删 libpci 改 `/dev/pci` ioctl；C3 GTK4 LGPL-2.1+ 
      overlay/本地打包参考。C 侧 vendor 是源码不是 Cargo vendor，无需 CARGO_USE_CARGO_VENDOR
      或 files/patch；MAINTAINER 目前用 GitHub noreply 占位。
    - `.github/workflows/ci.yml`：vmactions/freebsd-vm + rustup（rustfmt/clippy 硬门禁）
-     构建 CLI+GUI、跑可移植测试与 CAM SMART 解析 Mock；硬件 smoke 留真机。
+     构建 **CLI**、跑可移植测试与 CAM SMART 解析 Mock；GUI 依赖完整 GTK4 链，本机验证；
+     硬件 smoke 留真机。
    - `README.en.md` 双语入口、`CONTRIBUTING.md`（中英贡献指南）、`docs/ROADMAP.md`
      （devd 热插拔/导出报告/CPUID/真机 SATA）。
    - **CAM SMART 解析 Mock**：`core-c/tests/test_cam_smart_parse.c` 用硬编码 512B

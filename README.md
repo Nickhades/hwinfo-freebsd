@@ -63,7 +63,8 @@ GUI 交互：左侧设备/存储/USB 列表，点击 PCI 设备后按需加载�
   （Makefile / pkg-descr / pkg-plist / pkg-message），需在装有 `/usr/ports` 的机器上
   补 `distinfo` + `make cargo-crates` 后提交 Bugzilla。
 - **GitHub Actions**：[`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-  用 `vmactions/freebsd-vm` 构建 CLI+GUI 并跑可移植测试；真实硬件测试请见下方命令。
+  用 `vmactions/freebsd-vm` 在纯净 FreeBSD 上构建 **CLI**、跑 core crates 的 fmt/clippy、
+  可移植测试与 CAM SMART 解析 Mock（GUI 需完整 GTK4 依赖链，本机验证）。
 - **路线图**：[`docs/ROADMAP.md`](docs/ROADMAP.md)（devd 热插拔、导出报告、CPUID、真机 SATA SMART）。
 
 ## 测试

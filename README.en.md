@@ -74,7 +74,9 @@ hint; refresh button and a 5s hot-plug poll are available.
   (Makefile, pkg-descr, pkg-plist, pkg-message). Needs `make makesum` and
   `make cargo-crates` on a machine with `/usr/ports` before submitting upstream.
 - **GitHub Actions**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-  builds CLI+GUI and runs portable tests inside `vmactions/freebsd-vm`.
+  builds the **CLI** on a clean FreeBSD VM, runs fmt/clippy on the core crates, portable
+  tests and the CAM SMART parser mock (GUI needs the full GTK4 dependency chain and is
+  validated locally).
 - **Roadmap**: [`docs/ROADMAP.md`](docs/ROADMAP.md) (devd hot-plug, export
   report, CPUID depth, real SATA SMART validation).
 
