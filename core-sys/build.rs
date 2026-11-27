@@ -47,6 +47,22 @@ fn main() {
     if !have_libdrm {
         println!("cargo:warning=libdrm_amdgpu not found; GPU sensors disabled");
     }
+
+    // C 层内存安全开关：仅显式 HWINFO_SANITIZE=1 + debug 构建时启用，
+    // 避免日常开发/CI 无谓变慢。链接参数必须同时传给最终 Rust 二进制。
+    let sanitize = std::env::var("PROFILE").as_deref() == Ok("debug")
+        && std::env::var("HWINFO_SANITIZE").as_deref() == Ok("1");
+    println!("cargo:rerun-if-env-changed=HWINFO_SANITIZE");
+    if sanitize {
+        cc_build
+            .flag("-fsanitize=address,undefined")
+            .flag("-fno-omit-frame-pointer")
+            .flag("-g");
+        println!("cargo:warning=HWINFO_SANITIZE=1: C core built with ASan+UBSan");
+        println!(
+            "cargo:warning=下游链接请同时设置 RUSTFLAGS='-C link-arg=-fsanitize=address,undefined'"
+        );
+    }
     cc_build.compile("hwinfo_core");
 
     // 2. vendor 第三方源码单独编译：不套 -Werror，避免第三方告警阻断构建

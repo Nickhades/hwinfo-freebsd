@@ -421,6 +421,22 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - **验证**：28 项测试、fmt/clippy 全绿；截图 `gui-v35-overview.png`、`gui-v35-sensors.png`、
   `gui-v35-tree.png`、`gui-v35-nvidia.png`、`gui-v35-battery-trend.png`。
 
+### ASan/UBSan 验证（v3.5，2026-11-28）
+
+- `build.rs` 的 sanitizer 是显式开关，避免日常 debug/CI 变慢：
+  `HWINFO_SANITIZE=1` + `PROFILE=debug` 时给 C 核心加
+  `-fsanitize=address,undefined -fno-omit-frame-pointer -g`。
+- 下游最终二进制仍需显式链接参数（build script 的 `rustc-link-arg` 不向
+  dependent bin 传播）：
+  `HWINFO_SANITIZE=1 cargo rustc -p cli --bin hwinfo -- -C link-arg=-fsanitize=address,undefined`
+- **FreeBSD 不支持 ASan `detect_leaks`**，使用
+  `ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1`
+  + `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`。
+- 已跑：root `hwinfo --format json` ×20（无错误）、sanitized `m8_smoke`（电池/GPU）、
+  GUI 36 次 Tab 切换 + 5 次刷新（无 ASan/UBSan 报告）；普通 `cargo test` 仍 28 项全绿。
+- 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
+  LeakSanitizer 在 FreeBSD 当前不可用。
+
 ### root 验收实测（2026-11-27，`sudo -n`）
 
 - **NVMe**：`nvmecontrol identify nvme0` OK（SAMSUNG MZVLB512HBJQ-000L2 / FW 3L1QEXF7 / NVMe 1.3.0）；
