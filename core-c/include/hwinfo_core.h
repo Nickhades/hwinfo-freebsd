@@ -120,6 +120,12 @@ hwinfo_str_t hwinfo_device_pnpinfo(const hwinfo_device_t *dev);
 /* 位置信息（dd_location，含 slot=/function=/dbsf= 等），可能为空串。 */
 hwinfo_str_t hwinfo_device_location(const hwinfo_device_t *dev);
 
+/* 本次遍历内的父设备序号；根节点返回 -1（仅遍历回调/owned clone 内有效）。 */
+int hwinfo_device_parent_index(const hwinfo_device_t *dev);
+
+/* 设备在遍历树中的深度（根子节点为 0）。 */
+int hwinfo_device_depth(const hwinfo_device_t *dev);
+
 /* 设备分类（分类只做解释层，发现层永远是 libdevinfo 原始数据）。 */
 hwinfo_dev_class_t hwinfo_device_class(const hwinfo_device_t *dev);
 

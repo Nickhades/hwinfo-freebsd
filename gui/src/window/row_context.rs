@@ -6,7 +6,7 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use super::device_list::RowData;
+use super::device_list::row_from_object;
 
 pub fn attach(row: &gtk::Box, list_item: &gtk::ListItem, view: &gtk::ColumnView) {
     let gesture = gtk::GestureClick::new();
@@ -19,10 +19,9 @@ pub fn attach(row: &gtk::Box, list_item: &gtk::ListItem, view: &gtk::ColumnView)
         let Some(object) = item.item() else {
             return;
         };
-        let Some(boxed) = object.downcast_ref::<gtk::glib::BoxedAnyObject>() else {
+        let Some(data) = row_from_object(&object) else {
             return;
         };
-        let data = (*boxed.borrow::<RowData>()).clone();
 
         // 以稳定的 ColumnView 作为 Popover parent：行可能在列表滚动时被回收，
         // 以行控件为 parent 会产生悬垂并在后续事件中崩溃。
@@ -49,16 +48,17 @@ pub fn attach(row: &gtk::Box, list_item: &gtk::ListItem, view: &gtk::ColumnView)
             p1.popdown();
         });
 
-        let copy_json = gtk::Button::with_label("复制该设备 JSON");
-        let json = data.json.clone();
-        let p2 = popover.clone();
-        copy_json.connect_clicked(move |_| {
-            set_clipboard(&json);
-            p2.popdown();
-        });
-
         menu.append(&copy_name);
-        menu.append(&copy_json);
+        if !data.json.is_empty() {
+            let copy_json = gtk::Button::with_label("复制该设备 JSON");
+            let json = data.json.clone();
+            let p2 = popover.clone();
+            copy_json.connect_clicked(move |_| {
+                set_clipboard(&json);
+                p2.popdown();
+            });
+            menu.append(&copy_json);
+        }
         popover.set_child(Some(&menu));
         popover.connect_closed(|popover| popover.unparent());
         popover.popup();

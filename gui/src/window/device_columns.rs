@@ -1,0 +1,137 @@
+//! ColumnView 列工厂：TreeExpander + 图标/名称 + 类型/详情列。
+
+use gtk::glib;
+use gtk::prelude::*;
+use gtk4 as gtk;
+
+use super::device_list::RowData;
+
+pub fn columns(view: &gtk::ColumnView) -> Vec<gtk::ColumnViewColumn> {
+    vec![
+        make_device_column(view),
+        make_column("类型", |row| row.class.clone()),
+        make_column("详情", |row| row.subtitle.clone()),
+    ]
+}
+
+fn row_data(object: &glib::Object) -> Option<RowData> {
+    let tree_row = object.downcast_ref::<gtk::TreeListRow>()?;
+    let item = tree_row.item()?;
+    let boxed = item.downcast_ref::<glib::BoxedAnyObject>()?;
+    let data = (*boxed.borrow::<RowData>()).clone();
+    Some(data)
+}
+
+fn make_device_column(view: &gtk::ColumnView) -> gtk::ColumnViewColumn {
+    let factory = gtk::SignalListItemFactory::new();
+    let view = view.clone();
+    factory.connect_setup(move |_, item| {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        row.set_margin_start(4);
+        row.set_margin_end(8);
+        let expander = gtk::TreeExpander::new();
+        expander.set_indent_for_depth(true);
+        expander.set_indent_for_icon(false);
+        let icon = gtk::Label::new(None);
+        icon.add_css_class("device-badge");
+        let label = gtk::Label::new(None);
+        label.set_xalign(0.0);
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        row.append(&expander);
+        row.append(&icon);
+        row.append(&label);
+        if let Some(list_item) = item.downcast_ref::<gtk::ListItem>() {
+            list_item.set_child(Some(&row));
+            super::row_context::attach(&row, list_item, &view);
+        }
+    });
+    factory.connect_bind(|_, item| {
+        let Some(list_item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let Some(object) = list_item.item() else {
+            return;
+        };
+        let Some(tree_row) = object.downcast_ref::<gtk::TreeListRow>() else {
+            return;
+        };
+        let Some(data) = row_data(&object) else {
+            return;
+        };
+        let Some(parent) = list_item.child() else {
+            return;
+        };
+        let Ok(container) = parent.downcast::<gtk::Box>() else {
+            return;
+        };
+        if let Some(expander) = container
+            .first_child()
+            .and_then(|child| child.downcast::<gtk::TreeExpander>().ok())
+        {
+            expander.set_list_row(Some(tree_row));
+        }
+        if let Some(icon) = container
+            .first_child()
+            .and_then(|child| child.next_sibling())
+            .and_then(|child| child.downcast::<gtk::Label>().ok())
+        {
+            icon.set_text(&data.icon);
+        }
+        if let Some(label) = container
+            .first_child()
+            .and_then(|child| child.next_sibling())
+            .and_then(|child| child.next_sibling())
+            .and_then(|child| child.downcast::<gtk::Label>().ok())
+        {
+            label.set_text(&data.name);
+            label.set_tooltip_text(if data.json.is_empty() {
+                None
+            } else {
+                Some(&data.subtitle)
+            });
+        }
+    });
+    gtk::ColumnViewColumn::builder()
+        .title("设备")
+        .factory(&factory)
+        .expand(true)
+        .resizable(true)
+        .build()
+}
+
+fn make_column(title: &str, get: fn(&RowData) -> String) -> gtk::ColumnViewColumn {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        let label = gtk::Label::new(None);
+        label.set_xalign(0.0);
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        label.set_margin_start(8);
+        label.set_margin_end(8);
+        if let Some(list_item) = item.downcast_ref::<gtk::ListItem>() {
+            list_item.set_child(Some(&label));
+        }
+    });
+    factory.connect_bind(move |_, item| {
+        let Some(list_item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let Some(object) = list_item.item() else {
+            return;
+        };
+        let Some(data) = row_data(&object) else {
+            return;
+        };
+        if let Some(label) = list_item
+            .child()
+            .and_then(|child| child.downcast::<gtk::Label>().ok())
+        {
+            label.set_text(&get(&data));
+        }
+    });
+    gtk::ColumnViewColumn::builder()
+        .title(title)
+        .factory(&factory)
+        .expand(true)
+        .resizable(true)
+        .build()
+}

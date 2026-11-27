@@ -78,6 +78,11 @@ pub struct DeviceInfo {
     /// 与设备树节点交叉匹配到的 USB 描述符（M7；仅 USB 设备，best-effort）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usb: Option<UsbDevice>,
+    /// 本次遍历内的父设备序号（根节点 None）；GUI 用于重建总线树。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<u32>,
+    /// 遍历树深度（根子节点 0）。
+    pub tree_depth: u32,
     /// 深度采集降级说明（如“需要 root 权限”）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub depth_note: Option<String>,
@@ -104,6 +109,8 @@ impl DeviceInfo {
             pci: None,
             nvme: None,
             usb: None,
+            parent: device.parent_index().map(|index| index as u32),
+            tree_depth: device.depth(),
             depth_note: None,
             depth: Depth::Tree,
         })

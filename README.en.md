@@ -12,7 +12,6 @@ layer builds the typed model shared by the CLI and the GTK4 GUI
 ![GUI sensors](docs/screenshots/gui-sensors.png)
 ![GUI CPUID](docs/screenshots/gui-cpuid.png)
 ![GUI devices](docs/screenshots/gui-devices.png)
-![GUI devices expanded](docs/screenshots/gui-devices-expanded.png)
 ![GUI storage](docs/screenshots/gui-storage.png)
 
 ## Features
@@ -38,9 +37,10 @@ layer builds the typed model shared by the CLI and the GTK4 GUI
 - **Report export**: one-click JSON or HWiNFO-style text via native file dialog.
 - **Hot-plug**: devd `/var/run/devd.seqpacket.pipe` event-driven refresh (250ms debounce),
   with a 15s polling fallback only when the socket is unavailable.
-- **GUI (v2 dashboard)**: Tabbed stack + metric cards/donut; 16-core temperature overlay chart
-  and fan/frequency bars; CPU cores collapsed into one row (double-click to expand);
-  virtualized device list with emoji badges/context menu; NVMe SMART inlined into ndaX cards.
+- **GUI (v3 bus topology)**: Tabbed stack + metric cards/donut; real `TreeListModel`
+  hierarchy (`pcib0 → pcib1 → vgapci0/hdac0`) with bridges expanded and CPU cores collapsed;
+  internal acpi_perf/hwpstate/unnamed nodes hidden by default; emoji badges/context menu;
+  16-core temperature overlay + fan/frequency bars; NVMe SMART inlined into ndaX cards.
 - **License hygiene**: no GPL components are linked (libdevinfo/libgeom/libcam/
   libusb20/GTK4 are BSD/LGPL-compatible); the FFI contract is append-only ABI v1.
 

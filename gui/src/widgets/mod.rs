@@ -4,6 +4,7 @@ pub mod detail_common;
 pub mod detail_cpu;
 pub mod detail_cpu_group;
 pub mod detail_device;
+pub mod detail_group;
 pub mod detail_overview;
 pub mod detail_storage;
 pub mod detail_usb;

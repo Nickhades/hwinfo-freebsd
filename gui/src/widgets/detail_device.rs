@@ -7,6 +7,7 @@ use core_rs::model::HardwareModel;
 
 use super::detail_common::{format_bytes, line, opt, section, title, warn};
 use super::detail_cpu;
+use super::detail_usb;
 use super::smart_bar::smart_bar;
 
 /// 渲染设备详情；`index` 为 `model.devices` 的下标。
@@ -21,6 +22,22 @@ pub fn render(container: &gtk::Box, model: &HardwareModel, index: usize) {
     container.append(&line("描述", opt(&device.desc)));
     container.append(&line("位置", opt(&device.location)));
     container.append(&line("深度", device.depth.as_str()));
+    if let Some(code) = device.pci_class_code {
+        container.append(&line("PCI 类代码", &format!("0x{code:06x}")));
+    }
+    let children = model
+        .devices
+        .iter()
+        .filter(|other| other.parent == Some(index as u32))
+        .count();
+    if children > 0 {
+        container.append(&line("子设备", &format!("{children} 个（直接挂载）")));
+        let descendants = descendants(model, index);
+        container.append(&line(
+            "子树设备",
+            &format!("{descendants} 个（含所有层级）"),
+        ));
+    }
 
     if let Some(note) = &device.depth_note {
         warn(container, note);
@@ -39,6 +56,9 @@ pub fn render(container: &gtk::Box, model: &HardwareModel, index: usize) {
 
     if let Some(nvme) = &device.nvme {
         render_nvme(container, nvme);
+    }
+    if let Some(usb) = &device.usb {
+        detail_usb::descriptor(container, usb);
     }
 }
 
@@ -174,4 +194,19 @@ fn pcie_bandwidth_hint(generation: &str, width: u8) -> String {
     format!(
         "PCIe {generation} x{width}：{gt} GT/s/通道，理论单向约 {bandwidth:.2} GB/s（含编码开销）"
     )
+}
+
+fn descendants(model: &HardwareModel, index: usize) -> usize {
+    let mut total = 0usize;
+    let mut stack = vec![index];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(parent) = stack.pop() {
+        for (child_index, device) in model.devices.iter().enumerate() {
+            if device.parent == Some(parent as u32) && seen.insert(child_index) {
+                total += 1;
+                stack.push(child_index);
+            }
+        }
+    }
+    total
 }

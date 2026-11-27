@@ -11,8 +11,7 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 ![GUI 概览（浅色）](docs/screenshots/gui-light.png)
 ![GUI 传感器（16 核叠图 + 频率长条）](docs/screenshots/gui-sensors.png)
 ![GUI CPUID 深度](docs/screenshots/gui-cpuid.png)
-![GUI 设备拓扑](docs/screenshots/gui-devices.png)
-![GUI 设备拓扑（展开 CPU 核心）](docs/screenshots/gui-devices-expanded.png)
+![GUI 设备拓扑树](docs/screenshots/gui-devices.png)
 ![GUI 存储健康](docs/screenshots/gui-storage.png)
 
 ## 特性
@@ -33,11 +32,11 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **报告导出**：顶栏一键保存完整 JSON 或 HWiNFO 风格文本（论坛求助）。
 - **热插拔**：devd `/var/run/devd.seqpacket.pipe` 事件驱动（250ms 防抖），socket 不可用时
   才回退 15s 轮询。
-- **GUI（v2 仪表盘）**：顶部 Tab（概览 / 传感器 / 设备 / 存储）+ 状态色大数值卡 +
-  右侧“组成分布”环形图；传感器 Sparkline 按温度状态变色并带渐变填充；设备页 CPU 16 核
-  默认聚合为一行（双击展开）、右侧列去重显示 ACPI、分类 emoji 徽标、默认隐藏 unknown、
-  右键复制名称/JSON；存储页把 NVMe 磨损/温度**内联**到 ndaX 卡片（自动读取，root）；
-  浅/暗双主题。
+- **GUI（v3 总线拓扑）**：顶部 Tab（概览 / 传感器 / 设备 / 存储）+ 指标卡 + 组成环形图；
+  设备页用 `TreeListModel` 展示真实总线层级（`pcib0 → pcib1 → vgapci0/hdac0`），
+  PCI/USB 桥默认展开、CPU 16 核聚合可展开；默认隐藏 acpi_perf/hwpstate/无名内部节点，
+  开关可显示全量；分类 emoji 徽标、右键复制名称/JSON；16 核温度叠图 + 风扇/频率长条；
+  NVMe 磨损/温度内联到 ndaX；浅/暗双主题。
 - **合规**：不链接任何 GPL 组件（libdevinfo/libgeom/libcam/libusb20/GTK4 均为 BSD/LGPL 允许范围；
   `raw-cpuid`、`libc` 为 MIT/Apache-2.0）；FFI 契约 ABI v1 只尾部追加。
 
@@ -68,8 +67,9 @@ HWINFO_THEME=dark ./target/release/hwinfo-gui # 暗色启动
 sudo ./target/release/hwinfo-gui              # “全量模式”（需 X 权限，建议 XAUTHORITY 加持）
 ```
 
-GUI 交互：顶部 Tab 切换概览/传感器/设备/存储；顶栏刷新率下拉可选 500ms/1s/2s/暂停，
-下载按钮导出 JSON/TXT；设备页双击 CPU 聚合行或“CPU 核心”开关展开，点 cpu0 查看 CPUID 深度；
+GUI 交互：设备页是真实总线树（`TreeListModel`，默认展开根总线与 PCI 桥，如
+`pcib0 → pcib1 → vgapci0/hdac0`；CPU 16 核默认聚合可展开）；顶栏刷新率下拉
+500ms/1s/2s/暂停，下载按钮导出 JSON/TXT；点 cpu0 看 CPUID 深度；
 传感器页 16 核温度叠图（动态 Y 轴 ±5°C + 渐变 + 圆角）和风扇/频率长条；
 存储页自动读取 NVMe SMART 并内联到 ndaX；devd 事件驱动热插拔。
 

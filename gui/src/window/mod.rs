@@ -19,12 +19,13 @@ use crate::theme::{self, Theme};
 use crate::widgets::metric_card::MetricCard;
 use crate::widgets::sensor_card::SensorCard;
 use crate::widgets::sensor_page::SensorPage;
-use crate::window::device_list::{RowKind, RowsView};
+use crate::window::device_list::RowsView;
 use crate::window::tabs::Tabs;
 
 mod cpu_group;
 mod detail_panel;
 mod devd;
+mod device_columns;
 mod device_list;
 mod device_rows;
 mod header;
@@ -33,6 +34,7 @@ mod state;
 mod status_bar;
 mod tabs;
 mod timers;
+mod tree_model;
 mod wire;
 
 pub struct AppState {
@@ -41,7 +43,6 @@ pub struct AppState {
     overview_box: gtk::Box,
     sensors_box: gtk::Box,
     storage_box: gtk::Box,
-    cpu_cores: gtk::Switch,
     status: gtk::Label,
     provider: gtk::CssProvider,
     theme: RefCell<Theme>,
@@ -84,7 +85,6 @@ pub fn build(app: &gtk::Application) {
         rows,
         detail,
         show_all,
-        cpu_cores,
     } = tabs;
     if let Ok(tab) = std::env::var("HWINFO_TAB") {
         stack.set_visible_child_name(&tab);
@@ -102,7 +102,6 @@ pub fn build(app: &gtk::Application) {
         overview_box: overview,
         sensors_box: sensors,
         storage_box: storage,
-        cpu_cores,
         status,
         provider,
         theme: RefCell::new(initial_theme),
@@ -117,11 +116,6 @@ pub fn build(app: &gtk::Application) {
         deep_tx,
     });
 
-    // QA/截图辅助：直接以展开 CPU 核模式启动（与工具栏开关等价）。
-    if std::env::var("HWINFO_CPU_CORES").is_ok() {
-        state.rows.set_show_cpu_cores(true);
-        state.cpu_cores.set_active(true);
-    }
     wire::connect_header(&state, &header, &window);
 
     // 设备页：选中详情 + 深度懒加载
@@ -140,31 +134,6 @@ pub fn build(app: &gtk::Application) {
             state.rows.set_show_all(active);
             state.rows.populate(&state.model.borrow());
             gtk::glib::Propagation::Proceed
-        });
-    }
-    // 设备页：CPU 核心聚合展开/折叠
-    {
-        let state = state.clone();
-        let switch = state.cpu_cores.clone();
-        switch.connect_state_set(move |_, active| {
-            state.rows.set_show_cpu_cores(active);
-            state.rows.populate(&state.model.borrow());
-            gtk::glib::Propagation::Proceed
-        });
-    }
-    // 双击/回车聚合行切换 CPU 展开
-    {
-        let state = state.clone();
-        let view = state.rows.view.clone();
-        view.connect_activate(move |_, _position| {
-            if state
-                .rows
-                .selected_row()
-                .is_some_and(|row| row.kind == RowKind::CpuGroup)
-            {
-                let next = !state.rows.show_cpu_cores();
-                state.cpu_cores.set_active(next);
-            }
         });
     }
     // 深度采集结果回到主线程

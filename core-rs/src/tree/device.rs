@@ -111,6 +111,19 @@ impl<'a> Device<'a> {
         DeviceClass::from_raw(unsafe { bindings::hwinfo_device_class(self.raw) })
     }
 
+    /// 本次遍历内的父设备序号；根节点 None。
+    pub fn parent_index(&self) -> Option<usize> {
+        // SAFETY: 纯值访问器；-1 表示根。
+        let raw = unsafe { bindings::hwinfo_device_parent_index(self.raw) };
+        (raw >= 0).then_some(raw as usize)
+    }
+
+    /// 遍历树深度（根子节点为 0）。
+    pub fn depth(&self) -> u32 {
+        // SAFETY: 纯值访问器。
+        unsafe { bindings::hwinfo_device_depth(self.raw) }.max(0) as u32
+    }
+
     /// PCI Class Code（24-bit）；非 PCI 设备返回 [`Error::C`] 且 code=NotFound。
     pub fn pci_class_code(&self) -> Result<u32, Error> {
         let mut out: u32 = 0;

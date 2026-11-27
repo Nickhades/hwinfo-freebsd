@@ -26,6 +26,9 @@ struct hwinfo_device {
     hwinfo_dev_class_t cls;
     uint32_t pci_class_code;
     int has_pci_class;
+    /* 在本次 hwinfo_tree_walk 中的序号与父序号（-1=根）。 */
+    int parent_index;
+    int depth;
 };
 
 /* 从 devinfo 节点构造“借用视图”：字符串指向 devinfo 快照内部，不复制。

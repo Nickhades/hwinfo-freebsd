@@ -36,6 +36,8 @@ void hwinfo_device_view_from_devinfo(struct hwinfo_device *out,
     out->desc = dd->dd_desc;
     out->pnpinfo = dd->dd_pnpinfo;
     out->location = dd->dd_location;
+    out->parent_index = -1;
+    out->depth = 0;
     hwinfo_classify(out);
 }
 
@@ -69,6 +71,16 @@ hwinfo_str_t hwinfo_device_location(const hwinfo_device_t *dev)
 hwinfo_dev_class_t hwinfo_device_class(const hwinfo_device_t *dev)
 {
     return dev != NULL ? dev->cls : HWINFO_DEV_UNKNOWN;
+}
+
+int hwinfo_device_parent_index(const hwinfo_device_t *dev)
+{
+    return dev != NULL ? dev->parent_index : -1;
+}
+
+int hwinfo_device_depth(const hwinfo_device_t *dev)
+{
+    return dev != NULL ? dev->depth : 0;
 }
 
 hwinfo_error_t hwinfo_device_pci_class_code(const hwinfo_device_t *dev,
@@ -119,6 +131,8 @@ hwinfo_device_t *hwinfo_device_clone(const hwinfo_device_t *dev,
     copy->cls = dev->cls;
     copy->pci_class_code = dev->pci_class_code;
     copy->has_pci_class = dev->has_pci_class;
+    copy->parent_index = dev->parent_index;
+    copy->depth = dev->depth;
     return copy;
 }
 

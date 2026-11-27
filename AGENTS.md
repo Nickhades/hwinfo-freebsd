@@ -109,7 +109,7 @@ gui/src/{main,app}.rs,
                       sensor_page,storage_page,detail_common,detail_cpu,detail_cpu_group,
                       detail_device,detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-expanded,gui-cpuid,gui-storage}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-cpuid,gui-storage}.png
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
@@ -341,6 +341,25 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   `cargo fmt/clippy` 全 workspace 通过；27 项测试全绿（报告文本测试在 core-rs）。
 - **仍未验证**：GUI FileDialog 自动点击受当前 X 叠加窗口影响，需要人工点一次顶栏下载按钮；
   devd 真实插拔事件仍待实机 USB 验证。
+
+### v3.1 总线拓扑树（本地完成，未推送）
+
+- **C 侧 parent**：`tree/walk.c` 递归时给每个节点分配遍历序号，并把
+  `parent_index`/`depth` 写进借用视图；`device.c` clone/free 保留；
+  `hwinfo_core.h` 尾部追加 `hwinfo_device_parent_index()`/`hwinfo_device_depth()`。
+  Rust `DeviceInfo` 新增 `parent: Option<u32>`/`tree_depth: u32`（serde 可选字段）。
+- **GUI 真树**：`TreeListModel` + `TreeExpander` + `ColumnView`；
+  `device_list.rs` 注册 child ListStore 后才 append 行（否则 create_func 会误判不可展开）；
+  根总线与 pcib/xhci 桥默认自动展开，CPU/USB/存储合成组默认折叠。
+- **智能过滤**：默认隐藏无名节点、acpi*、acpi_perf/hwpstate、nexus/ram/isab、pci0/pci1
+  中间总线、pci_link/atdma/atkbdc/ig4iic 等内部节点；被隐藏节点的可见子设备提升到最近
+  可见祖先。勾选“显示内部设备”才显示全量。
+- **分类图标**：名称前缀优先于 class：xhci/ehci/uhub→🔌，hostb/pcib→🔗，nvme/nda→💾，
+  vga/display→🖥，network→🌐，audio→🔊；避免 unknown 一律灰图标。
+- **详情联动**：设备页显示 PCI 类代码、直接子设备/子树设备数；USB devinfo 节点复用
+  libusb 描述符（VID/PID、bus/addr、speed、厂商/产品/序列号）；新增 USB/存储合成组详情。
+- **验证**：root GUI 截图见 `docs/screenshots/gui-devices.png`（pcib0→pcib1→vgapci0/hdac0）；
+  `cargo fmt/clippy` 通过；非 root 测试仍全绿（树数据仅追加字段）。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 
