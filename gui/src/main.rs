@@ -5,6 +5,7 @@
 
 mod app;
 mod icon;
+mod logger;
 mod report;
 mod theme;
 mod widgets;

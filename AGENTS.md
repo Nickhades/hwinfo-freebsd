@@ -441,6 +441,19 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - 截图：`gui-v5-search.png`、`gui-v5-chart-hover.png`、`gui-v5-pinned.png`。
 - **未做**：HeaderBar 菜单、右侧 Grid 化详情、底部全局状态栏。
 
+### CSV Logging（v3.6，本地）
+
+- `gui/src/logger.rs`：主线程 `std::sync::mpsc::Sender<LogSample>`，独立 writer 线程
+  `BufWriter<File>` 拼行 + 每行 flush；写失败经 `async_channel` 回主线程，停止录制并写状态栏。
+- 表头固定 7 列：`Timestamp,CPU_Avg_Temp,GPU_Temp,GPU_Load,VRAM_Used,Battery_Pct,Power_Draw`；
+  缺失字段留空，保证 Excel 列对齐。
+- 采样：复用 `update_live_sensors` 的 1s 数据流，`should_sample` 做 1s 去重
+  （500ms 刷新不会重复写、暂停则日志暂停，2s 刷新按 2s 写）。
+- UI：HeaderBar 录制 ToggleButton（红点图标）+ `REC HH:MM:SS`；`gtk::FileDialog`
+  选路径，默认 `hwinfo_YYYYMMDD_HHMMSS.csv`；关闭窗口自动 stop/join。
+- 文件：`logger 213`、`window/mod 236`、`load 40`、`wire 146`、`header 69`。
+- 测试：`logger.rs` 单测验证表头与 CSV 行（含空字段对齐）；全仓 **29 项测试**。
+
 ### ASan/UBSan 验证（v3.5，2026-11-28）
 
 - `build.rs` 的 sanitizer 是显式开关，避免日常 debug/CI 变慢：

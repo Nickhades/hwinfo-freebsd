@@ -1,11 +1,14 @@
 //! 主窗口状态逻辑：模型应用、Tab 页面填充、选中/深度懒加载、实时传感器刷新。
 
+use std::time::Instant;
+
 use core_rs::collector;
 use core_rs::model::{DeviceClass, HardwareModel, SensorKind, SensorReading};
 
 use super::device_list::{RowData, RowKind};
 use super::status_bar;
 use super::{detail_panel, AppState};
+use crate::logger::{self, LogSample};
 use crate::widgets::{overview_page, sensor_page, storage_page};
 
 impl AppState {
@@ -70,6 +73,16 @@ impl AppState {
 
         if let Some(card) = self.pinned_card.borrow().as_ref() {
             card.update(sensors, &self.pinned.borrow());
+        }
+
+        if let Some(recorder) = self.recorder.borrow().as_ref() {
+            self.record_label.set_text(&recorder.elapsed_label());
+            if logger::should_sample(self.last_log.get()) {
+                let nvidia = self.model.borrow().nvidia.clone();
+                let log_gpu = gpu.as_ref().or(nvidia.as_ref());
+                recorder.log(LogSample::new(sensors, log_gpu, battery.as_ref()));
+                self.last_log.set(Some(Instant::now()));
+            }
         }
 
         let cards = self.sensor_cards.borrow();

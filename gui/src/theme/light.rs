@@ -6,6 +6,7 @@ use super::COMMON_CSS;
 pub fn css() -> String {
     let mut css = String::new();
     for line in [
+        "@define-color record_red #e74c3c;",
         "@define-color bg-base #f7fafc;",
         "@define-color bg-panel #ffffff;",
         "@define-color fg-primary #1a202c;",

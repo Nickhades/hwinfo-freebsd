@@ -43,6 +43,9 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **UI v5（v3.6 开发中）**：设备页实时搜索（名称/描述/驱动/PNP ID），统一 SVG 线框图标，
   子节点虚线层级；传感器 60s 图支持悬浮十字准星 + 全序列 Tooltip；传感器行图钉可 Pin 到
   概览“自定义监控”，复用 1s 数据流并写入 `config.ini`。
+- **CSV 日志（v3.6）**：顶栏红色录制按钮 → 选择路径 → 后台线程每秒写
+  `Timestamp,CPU_Avg_Temp,GPU_Temp,GPU_Load,VRAM_Used,Battery_Pct,Power_Draw`；
+  顶栏显示 `REC 00:12:34`，写失败回状态栏提示。
 - **报告导出**：顶栏一键保存完整 JSON 或 HWiNFO 风格文本（论坛求助）。
 - **热插拔**：devd `/var/run/devd.seqpacket.pipe` 事件驱动（250ms 防抖），socket 不可用时
   才回退 15s 轮询。

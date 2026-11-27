@@ -7,14 +7,15 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
+use std::time::Instant;
 
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use core_rs::collector;
 use core_rs::model::HardwareModel;
-use core_rs::{DeviceDeep, DeviceTree};
+use core_rs::DeviceDeep;
 
+use crate::logger::CsvRecorder;
 use crate::theme::{self, Theme};
 use crate::widgets::metric_card::MetricCard;
 use crate::widgets::pinned_card::PinnedCard;
@@ -22,6 +23,7 @@ use crate::widgets::sensor_card::SensorCard;
 use crate::widgets::sensor_page::SensorPage;
 use crate::window::device_list::{DeviceFilter, RowsView};
 use crate::window::tabs::Tabs;
+use load::load_model;
 
 mod config;
 mod cpu_group;
@@ -31,6 +33,7 @@ mod device_columns;
 mod device_list;
 mod device_rows;
 mod header;
+mod load;
 mod row_context;
 mod state;
 mod status_bar;
@@ -67,6 +70,9 @@ pub struct AppState {
     temp_card: RefCell<Option<MetricCard>>,
     pinned: Rc<RefCell<HashSet<String>>>,
     pinned_card: RefCell<Option<PinnedCard>>,
+    recorder: RefCell<Option<CsvRecorder>>,
+    last_log: Cell<Option<Instant>>,
+    record_label: gtk::Label,
     loading_model: RefCell<bool>,
     device_count: Cell<usize>,
     deep_tx: async_channel::Sender<(usize, Result<DeviceDeep, String>)>,
@@ -88,6 +94,7 @@ pub fn build(app: &gtk::Application) {
     window.set_titlebar(Some(&header.bar));
 
     let refresh_rate = header.refresh_rate.clone();
+    let record_label = header.record_label.clone();
     let status = status_bar::build();
     let Tabs {
         stack,
@@ -134,6 +141,9 @@ pub fn build(app: &gtk::Application) {
         temp_card: RefCell::new(None),
         pinned,
         pinned_card: RefCell::new(None),
+        recorder: RefCell::new(None),
+        last_log: Cell::new(None),
+        record_label,
         loading_model: RefCell::new(false),
         device_count: Cell::new(0),
         deep_tx,
@@ -215,38 +225,12 @@ pub fn build(app: &gtk::Application) {
         let state = state.clone();
         window.connect_close_request(move |_| {
             config::save(&state);
+            if let Some(recorder) = state.recorder.borrow_mut().take() {
+                recorder.stop();
+            }
             gtk::glib::Propagation::Proceed
         });
     }
     timers::start_hotplug_watch(&state);
     load_model(state);
-}
-
-/// 后台采集硬件模型并回主线程（`collect_base` 只做首屏基础信息）。
-pub(super) fn load_model(state: Rc<AppState>) {
-    if *state.loading_model.borrow() {
-        return;
-    }
-    *state.loading_model.borrow_mut() = true;
-    state.status.set_text("正在采集设备树…");
-    let (sender, receiver) = async_channel::bounded::<Result<HardwareModel, String>>(1);
-    std::thread::spawn(move || {
-        let result = DeviceTree::new()
-            .and_then(|tree| collector::collect_base(&tree))
-            .map_err(|err| err.to_string());
-        let _ = sender.send_blocking(result);
-    });
-    gtk::glib::spawn_future_local(async move {
-        match receiver.recv().await {
-            Ok(Ok(model)) => state.apply_model(model),
-            Ok(Err(err)) => {
-                *state.loading_model.borrow_mut() = false;
-                state.status.set_text(&format!("采集失败：{err}"));
-            }
-            Err(_) => {
-                *state.loading_model.borrow_mut() = false;
-                state.status.set_text("采集通道已关闭");
-            }
-        }
-    });
 }

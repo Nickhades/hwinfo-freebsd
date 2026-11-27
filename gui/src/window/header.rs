@@ -12,6 +12,8 @@ pub struct Header {
     pub export: gtk::Button,
     pub refresh_rate: gtk::DropDown,
     pub theme: gtk::ToggleButton,
+    pub record: gtk::ToggleButton,
+    pub record_label: gtk::Label,
 }
 
 pub fn build(initial_theme: Theme, switcher: &gtk::StackSwitcher) -> Header {
@@ -38,11 +40,20 @@ pub fn build(initial_theme: Theme, switcher: &gtk::StackSwitcher) -> Header {
     let dark = initial_theme == Theme::Dark;
     let theme = gtk::ToggleButton::with_label(if dark { "浅色" } else { "暗色" });
     theme.set_active(dark);
+    let record = gtk::ToggleButton::new();
+    record.set_icon_name("media-record-symbolic");
+    record.set_tooltip_text(Some("开始 / 停止 CSV 记录"));
+    record.add_css_class("record-button");
+    let record_label = gtk::Label::new(None);
+    record_label.add_css_class("record-label");
+    record_label.set_visible(false);
     let refresh_rate = gtk::DropDown::from_strings(&["500 ms", "1 s", "2 s", "暂停"]);
     refresh_rate.set_selected(1);
     refresh_rate.set_tooltip_text(Some("传感器采样间隔（热插拔仍由 devd 实时监听）"));
     bar.pack_end(&theme);
     bar.pack_end(&refresh);
+    bar.pack_end(&record_label);
+    bar.pack_end(&record);
     bar.pack_end(&export);
     bar.pack_end(&refresh_rate);
 
@@ -52,5 +63,7 @@ pub fn build(initial_theme: Theme, switcher: &gtk::StackSwitcher) -> Header {
         export,
         refresh_rate,
         theme,
+        record,
+        record_label,
     }
 }
