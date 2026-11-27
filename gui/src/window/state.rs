@@ -12,9 +12,14 @@ impl AppState {
     /// 采集完成：刷新设备列表、概览/传感器/存储页、状态栏并保存模型。
     pub(super) fn apply_model(&self, model: HardwareModel) {
         self.rows.populate(&model);
-        let overview = overview_page::build(&self.overview_box, &model);
+        let overview = overview_page::build(&self.overview_box, &model, &self.pinned.borrow());
         *self.temp_card.borrow_mut() = overview.temp;
-        *self.sensor_page.borrow_mut() = Some(sensor_page::build_page(&self.sensors_box, &model));
+        *self.pinned_card.borrow_mut() = Some(overview.pinned);
+        *self.sensor_page.borrow_mut() = Some(sensor_page::build_page(
+            &self.sensors_box,
+            &model,
+            self.pinned.clone(),
+        ));
         storage_page::build_page(&self.storage_box, &model);
         *self.sensor_cards.borrow_mut() = detail_panel::overview(&self.detail, &model);
         self.status.set_text(&status_bar::summary_text(&model));
@@ -61,6 +66,10 @@ impl AppState {
                 card.set_value(&format!("{value:.1}"));
                 card.set_status(temp_status(value));
             }
+        }
+
+        if let Some(card) = self.pinned_card.borrow().as_ref() {
+            card.update(sensors, &self.pinned.borrow());
         }
 
         let cards = self.sensor_cards.borrow();
@@ -150,8 +159,9 @@ impl AppState {
                 detail_panel::render(&self.detail, &model, &row);
             }
         }
-        let overview = overview_page::build(&self.overview_box, &model);
+        let overview = overview_page::build(&self.overview_box, &model, &self.pinned.borrow());
         *self.temp_card.borrow_mut() = overview.temp;
+        *self.pinned_card.borrow_mut() = Some(overview.pinned);
         storage_page::build_page(&self.storage_box, &model);
     }
 }

@@ -17,6 +17,7 @@ use core_rs::{DeviceDeep, DeviceTree};
 
 use crate::theme::{self, Theme};
 use crate::widgets::metric_card::MetricCard;
+use crate::widgets::pinned_card::PinnedCard;
 use crate::widgets::sensor_card::SensorCard;
 use crate::widgets::sensor_page::SensorPage;
 use crate::window::device_list::{DeviceFilter, RowsView};
@@ -64,6 +65,8 @@ pub struct AppState {
     sensor_timer: RefCell<Option<gtk::glib::SourceId>>,
     /// 概览页温度卡（1s 刷新）。
     temp_card: RefCell<Option<MetricCard>>,
+    pinned: Rc<RefCell<HashSet<String>>>,
+    pinned_card: RefCell<Option<PinnedCard>>,
     loading_model: RefCell<bool>,
     device_count: Cell<usize>,
     deep_tx: async_channel::Sender<(usize, Result<DeviceDeep, String>)>,
@@ -107,6 +110,7 @@ pub fn build(app: &gtk::Application) {
     window.set_child(Some(&root));
     window.present();
 
+    let pinned = Rc::new(RefCell::new(config.pinned.clone()));
     let (deep_tx, deep_rx) = async_channel::unbounded::<(usize, Result<DeviceDeep, String>)>();
     let state = Rc::new(AppState {
         rows,
@@ -128,6 +132,8 @@ pub fn build(app: &gtk::Application) {
         sensor_page: RefCell::new(None),
         sensor_timer: RefCell::new(None),
         temp_card: RefCell::new(None),
+        pinned,
+        pinned_card: RefCell::new(None),
         loading_model: RefCell::new(false),
         device_count: Cell::new(0),
         deep_tx,

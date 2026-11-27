@@ -16,6 +16,7 @@ const AUDIO_SVG: &[u8] = include_bytes!("../../../assets/icons/audio.svg");
 const CHIP_SVG: &[u8] = include_bytes!("../../../assets/icons/chip.svg");
 const STORAGE_SVG: &[u8] = include_bytes!("../../../assets/icons/storage.svg");
 const TOOL_SVG: &[u8] = include_bytes!("../../../assets/icons/tool.svg");
+const PIN_SVG: &[u8] = include_bytes!("../../../assets/icons/pin.svg");
 
 thread_local! {
     static CACHE: RefCell<HashMap<&'static str, gtk::gdk::Texture>> = RefCell::new(HashMap::new());
@@ -33,6 +34,7 @@ fn source(name: &str) -> Option<&'static [u8]> {
         "chip" => CHIP_SVG,
         "storage" => STORAGE_SVG,
         "tool" => TOOL_SVG,
+        "pin" => PIN_SVG,
         _ => return None,
     })
 }
@@ -66,6 +68,7 @@ fn source_name(name: &str) -> &'static str {
         "chip" => "chip",
         "storage" => "storage",
         "tool" => "tool",
+        "pin" => "pin",
         _ => "tool",
     }
 }

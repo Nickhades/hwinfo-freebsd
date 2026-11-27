@@ -23,6 +23,7 @@ pub struct Config {
     pub filter: u32,
     pub refresh_index: u32,
     pub expanded: HashSet<String>,
+    pub pinned: HashSet<String>,
     loaded: bool,
 }
 
@@ -36,6 +37,7 @@ impl Default for Config {
             filter: 0,
             refresh_index: 1,
             expanded: HashSet::new(),
+            pinned: HashSet::new(),
             loaded: false,
         }
     }
@@ -64,6 +66,14 @@ pub fn load() -> Config {
             }
             "expanded" => {
                 cfg.expanded = value
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|item| !item.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+            }
+            "pinned" => {
+                cfg.pinned = value
                     .split(',')
                     .map(str::trim)
                     .filter(|item| !item.is_empty())
@@ -104,6 +114,7 @@ pub fn save(state: &Rc<AppState>) {
         filter: state.filter.selected().min(2),
         refresh_index: state.refresh_rate.selected().min(3),
         expanded: state.rows.expanded_ids(),
+        pinned: state.pinned.borrow().clone(),
         loaded: false,
     };
     if cfg.expanded.is_empty() {
@@ -114,15 +125,17 @@ pub fn save(state: &Rc<AppState>) {
         let _ = fs::create_dir_all(parent);
     }
     let expanded: Vec<String> = cfg.expanded.iter().cloned().collect();
+    let pinned: Vec<String> = cfg.pinned.iter().cloned().collect();
     let text = format!(
-        "width={}\nheight={}\ntab={}\nshow_internal={}\nfilter={}\nrefresh_index={}\nexpanded={}\n",
+        "width={}\nheight={}\ntab={}\nshow_internal={}\nfilter={}\nrefresh_index={}\nexpanded={}\npinned={}\n",
         cfg.width,
         cfg.height,
         cfg.tab,
         cfg.show_internal,
         cfg.filter,
         cfg.refresh_index,
-        expanded.join(",")
+        expanded.join(","),
+        pinned.join(",")
     );
     let tmp = path.with_extension("tmp");
     if fs::write(&tmp, text).is_ok() {

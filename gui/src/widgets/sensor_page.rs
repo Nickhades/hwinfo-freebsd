@@ -5,6 +5,8 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use std::{cell::RefCell, collections::HashSet, rc::Rc};
+
 use core_rs::model::{BatteryInfo, GpuInfo, HardwareModel, SensorKind, SensorReading};
 
 use super::battery_trend::BatteryTrend;
@@ -28,7 +30,11 @@ pub struct SensorPage {
 }
 
 /// 构建传感器页。
-pub fn build_page(container: &gtk::Box, model: &HardwareModel) -> SensorPage {
+pub fn build_page(
+    container: &gtk::Box,
+    model: &HardwareModel,
+    pinned: Rc<RefCell<HashSet<String>>>,
+) -> SensorPage {
     let sensors = &model.sensors;
     clear(container);
     let title = gtk::Label::new(Some(&format!("传感器实时读数 · {} 项", sensors.len())));
@@ -92,6 +98,7 @@ pub fn build_page(container: &gtk::Box, model: &HardwareModel) -> SensorPage {
             apply_status(&value, sensor);
             row.append(&name);
             row.append(&value);
+            row.append(&super::sensor_pin::button(&sensor.name, &pinned));
             grid.attach(&row, (index % 2) as i32, (index / 2) as i32, 1, 1);
             rows.push(SensorRow {
                 name: sensor.name.clone(),

@@ -5,6 +5,8 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use std::collections::HashSet;
+
 use core_rs::model::{DeviceClass, HardwareModel, SensorKind};
 
 use super::battery_card;
@@ -12,14 +14,20 @@ use super::detail_common::{clear, format_bytes, opt, section, title, warn};
 use super::distribution;
 use super::gpu_card;
 use super::metric_card::MetricCard;
+use super::pinned_card::PinnedCard;
 use super::system_info_card;
 
 /// 概览页句柄：温度卡需要在定时器中实时刷新。
 pub struct OverviewPage {
     pub temp: Option<MetricCard>,
+    pub pinned: PinnedCard,
 }
 
-pub fn build(container: &gtk::Box, model: &HardwareModel) -> OverviewPage {
+pub fn build(
+    container: &gtk::Box,
+    model: &HardwareModel,
+    pinned: &HashSet<String>,
+) -> OverviewPage {
     clear(container);
     container.append(&title("系统概览"));
 
@@ -110,6 +118,8 @@ pub fn build(container: &gtk::Box, model: &HardwareModel) -> OverviewPage {
         grid.attach(&gpu_card::build_nvidia(nvidia), 2, 2, 1, 1);
     }
     container.append(&grid);
+    let pinned_card = PinnedCard::build(pinned, &model.sensors);
+    container.append(&pinned_card.widget());
 
     let lower = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     lower.set_margin_top(8);
@@ -124,6 +134,7 @@ pub fn build(container: &gtk::Box, model: &HardwareModel) -> OverviewPage {
 
     OverviewPage {
         temp: Some(temp_card),
+        pinned: pinned_card,
     }
 }
 

@@ -111,7 +111,7 @@ gui/src/{main,app}.rs,
                       detail_common,detail_cpu,detail_cpu_group,detail_device,
                       detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned}.png
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
@@ -428,12 +428,18 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   storage/tool），`gui/src/icon/mod.rs` 内嵌 + thread-local texture 缓存；树行改为
   `gtk::Image`，不再用 Emoji。`.tree-child` 改为虚线。
 - **搜索**：设备页 `GtkSearchEntry`，按 name/desc/driver/pnpinfo/location 与 USB/磁盘字段
-  实时过滤，保留祖先路径并自动展开；清空恢复原展开状态（搜索期间展开全部）。
+  实时过滤，保留祖先路径并自动展开；清空搜索恢复搜索前展开快照。
 - **图表交互**：`multi_chart_hover.rs` 十字准星 + 标准 Tooltip（时间点 + 所有 CPU/AMD GPU 值），
   `multi_chart.rs` 负责准星绘制；Y 轴动态缩放不变。
 - 文件：`tree_model 242`、`tree_query 93`、`icon 83`、`multi_chart 191`、`hover 63`。
-- 截图：`gui-v5-search.png`、`gui-v5-chart-hover.png`。
-- **未做**：传感器 Pin/自定义监控、HeaderBar 菜单、右侧 Grid 化详情、底部全局状态栏。
+- **Pin 自定义监控**：`widgets/sensor_pin.rs` 图钉 ToggleButton 写入 AppState 共享
+  `Rc<RefCell<HashSet<String>>>`；`widgets/pinned_card.rs` 在概览页按稳定 sysctl key
+  渲染，`update_live_sensors` 复用同一 1s 数据流更新，不额外起定时器。
+  `config.ini` 增加 `pinned=dev.amdtemp...,...`；实测配置载入后概览显示 `AMD Core0`/
+  `ACPI tz0`，关窗写回。
+- 文件：`pinned_card 100`、`sensor_pin 33`、`sensor_page 199`、`overview_page 198`。
+- 截图：`gui-v5-search.png`、`gui-v5-chart-hover.png`、`gui-v5-pinned.png`。
+- **未做**：HeaderBar 菜单、右侧 Grid 化详情、底部全局状态栏。
 
 ### ASan/UBSan 验证（v3.5，2026-11-28）
 
