@@ -5,9 +5,9 @@
 
 ## 当前状态
 
-**W1 已完成**：`hwinfo_core.h` ABI v1、`core-sys`（C 核心 + bindgen）、`core-c` 树层
-（递归 walk / clone / PCI·CPU·USB 分类）、`core-rs` 安全封装、CLI（text/json）、
-`ffi_smoke` 共 11 项测试全部通过。下一步：**M2 传感器 + 网络（getifaddrs）**。
+**W1 + M2 已完成**：FFI 契约（ABI v1，设备树 + 传感器/网络数组 API）、`core-sys`、
+`core-c`（树 / 传感器 / 网络）、`core-rs`（tree/ffi/model/collector 安全封装）、CLI（text/json），
+14 项测试全绿。下一步：**M3 PCI 配置空间 + NVMe SMART**（root 已就绪）。
 
 ## 文档
 
@@ -23,8 +23,10 @@
 
 ```sh
 # 本机 libclang 位于 /usr/local/llvm19/lib，已通过 .cargo/config.toml 注入 LIBCLANG_PATH
-cargo build -p core-sys
-cargo test -p core-sys
+cargo build
+cargo test --workspace
+cargo run -p cli -- --stats          # 分类统计
+cargo run -p cli -- --format json    # 完整 JSON（devices + sensors + networks）
 ```
 
 ## 许可证与合规

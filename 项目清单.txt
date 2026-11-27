@@ -21,7 +21,7 @@
 **C 核心触碰硬件 + Rust 外围安全封装**，通过 `hwinfo_core.h` 单一 FFI 契约隔离风险：
 
 - **C 核心**：直接对接 `libdevinfo`、`/dev/pci` ioctl、`libusb`（原 libusb20）、NVMe ioctl、sysctl，承担需要 root 权限、直接 `ioctl`、解析二进制结构的危险操作。
-- **Rust 外围**：安全封装、数据建模（`serde`）、并发调度、CLI/GUI 呈现。`unsafe` 集中在 `core-rs` 一个模块，对外只暴露 safe 函数。
+- **Rust 外围**：安全封装、数据建模（`serde`）、并发调度、CLI/GUI 呈现。`unsafe` 集中在 `core-rs` 的 `util/`、`tree/`、`ffi/` 边界模块，对外只暴露 safe 函数。
 
 ---
 
@@ -243,6 +243,78 @@ hwinfo_device_t *hwinfo_device_clone(const hwinfo_device_t *dev,
 
 void hwinfo_device_free(hwinfo_device_t *dev);
 
+/* ================= 传感器：sysctl 动态枚举（非 root 可用） ================= */
+
+typedef enum {
+    HWINFO_SENSOR_OTHER = 0,
+    HWINFO_SENSOR_TEMPERATURE,
+    HWINFO_SENSOR_FAN,
+    HWINFO_SENSOR_VOLTAGE
+} hwinfo_sensor_kind_t;
+
+/*
+ * 一条传感器读数。
+ * 所有权：name/label/unit 字符串由传感器列表整体持有，随
+ * hwinfo_sensors_free() 一次性释放；在此之前按 hwinfo_str_t 借用语义读取。
+ * 不为每种传感器单独建函数：类型由 kind 区分，发现逻辑全部留在 C 侧。
+ */
+typedef struct {
+    hwinfo_str_t         name;  /* sysctl 全名，如 dev.cpu.0.temperature */
+    hwinfo_str_t         label; /* sysctl OIDDESCR 描述；为空时回退为 name */
+    hwinfo_sensor_kind_t kind;
+    double               value;
+    hwinfo_str_t         unit;  /* "C" / "RPM" / "V"；未知为空串 */
+} hwinfo_sensor_t;
+
+/*
+ * 枚举全部可用传感器（C 侧递归扫描 sysctl 树，非 root）。
+ * 成功：*out_items 由 C 分配、*out_count 为其长度。
+ * 无传感器：*out_items = NULL、*out_count = 0 且返回 HWINFO_OK（不是错误）。
+ * 列表必须用 hwinfo_sensors_free() 释放，不得 free() 裸指针。
+ */
+hwinfo_error_t hwinfo_sensors_enumerate(hwinfo_sensor_t **out_items,
+                                        size_t *out_count,
+                                        hwinfo_error_detail_t *err);
+void hwinfo_sensors_free(hwinfo_sensor_t *items, size_t count);
+
+/* ============= 网络接口：getifaddrs 静态信息 + if_data 统计 ============= */
+
+/* 接口基础信息 + 累计统计（来自 getifaddrs(3) 的 AF_LINK 条目 if_data）。 */
+typedef struct {
+    hwinfo_str_t name; /* em0 / lo0 / wlan0 */
+    hwinfo_str_t mac;  /* "aa:bb:cc:dd:ee:ff"；无 MAC 时 len == 0 */
+    uint32_t     mtu;
+    uint32_t     flags;   /* IFF_* 原始位 */
+    uint8_t      up;      /* IFF_UP */
+    uint8_t      running; /* IFF_RUNNING */
+    uint8_t      _reserved[2];
+    uint64_t     rx_bytes;
+    uint64_t     tx_bytes;
+    uint64_t     rx_packets;
+    uint64_t     tx_packets;
+    uint64_t     rx_errors;
+    uint64_t     tx_errors;
+} hwinfo_net_interface_t;
+
+/* 单条 IP 地址：与接口分表返回，避免在 C 结构里塞二级动态数组。 */
+typedef struct {
+    hwinfo_str_t ifname;
+    hwinfo_str_t address; /* 文本形式，如 192.168.10.52 / fe80::1 */
+    uint8_t      family;  /* 4 或 6 */
+    uint8_t      prefix_len;
+    uint8_t      _reserved[2];
+} hwinfo_net_address_t;
+
+hwinfo_error_t hwinfo_net_interfaces_enumerate(
+    hwinfo_net_interface_t **out_items, size_t *out_count,
+    hwinfo_error_detail_t *err);
+void hwinfo_net_interfaces_free(hwinfo_net_interface_t *items, size_t count);
+
+hwinfo_error_t hwinfo_net_addresses_enumerate(hwinfo_net_address_t **out_items,
+                                              size_t *out_count,
+                                              hwinfo_error_detail_t *err);
+void hwinfo_net_addresses_free(hwinfo_net_address_t *items, size_t count);
+
 /* ================= 专项采集：NVMe SMART（需 root） ================= */
 typedef struct {
     double   temperature_c;      /* 开尔文→摄氏度换算后 */
@@ -284,7 +356,7 @@ hwinfo_error_t hwinfo_nvme_read_smart(const hwinfo_device_t *dev,
 | `usb/` | libusb20 枚举与匹配 | `common/` | `enumerate.c`、`descriptor.c`、`match.c` |
 | `sensors/` | sysctl 递归扫描 | `common/` | `scan.c`、`temp.c`、`volt.c`、`fan.c` |
 | `smbios/` | 入口定位、各 Type 解析 | `common/`、`vendor/smbios-parser` | `entry.c`、`parse.c`、`type*.c` |
-| `net/` | 网络接口枚举与统计 | `common/` | `ifaddrs.c`、`stats.c` |
+| `net/` | 网络接口枚举与统计 | `common/` | `ifaddrs.c`、`addr.c`、`stats.c` |
 | `storage/` | GEOM 拓扑、CAM SMART | `common/` | `geom_topology.c`、`cam_smart.c` |
 
 **边界规则**：`tree/` 是唯一知道设备树结构的目录；其他采集器只接收不透明 `hwinfo_device_t` 句柄，不直接访问 `devinfo` 内部结构。`pci/class_table.c` 与 `pci/class_lookup.c` 分离——前者是数据表（随规范更新），后者是算法（几乎不变）。
@@ -344,10 +416,11 @@ void hwinfo_device_free(hwinfo_device_t *dev) {
 | 模块 | 接口 | 关键点 |
 | :--- | :--- | :--- |
 | **NVMe**（`nvme/`） | `/dev/nvmeX` 的 `NVME_PASSTHROUGH_CMD` ioctl | Identify Controller（CNS=0x01）、Identify Namespace（CNS=0x00）、SMART（LID=0x02）；`node_match.c` 用 Identify 数据与 PnP 交叉匹配，不解析总线号硬映射；需 root |
-| **传感器**（`sensors/`） | sysctl 递归扫描 | 遍历 `dev.*` 与 `hw.acpi.thermal.*`，匹配 `temp`/`volt`/`fan`，`describe.c` 读伴随描述节点得可读标签；不枚举驱动名 |
+| **传感器**（`sensors/`） | sysctl 树递归扫描（`CTL_SYSCTL_NEXT`，不 spawn 子进程） | 全树枚举后按名称筛候选；温度按 sysctl 格式 `IK` 解码（int Kelvin×10^prec → °C），风扇/电压按整数+名称识别；`describe.c` 取 OIDDESCR 作标签；输出扁平 `hwinfo_sensor_t` 数组，**不为每种传感器建函数** |
 | **USB**（`usb/`） | `libusb20` API，链接 `-lusb`（BSD-2-Clause） | `libusb20_be_alloc_default` / `libusb20_be_device_foreach` / `libusb20_dev_get_device_desc`；`match.c` 与 libdevinfo 节点 VID/PID 交叉匹配 |
 | **SMBIOS**（`smbios/`） | 源码集成 `smbios-parser`（Apache 2.0） | 独立库，不依赖 `libsmbios`；`entry.c` 通过 `hint.smbios.0.mem` 或传统地址扫描定位；保留版权声明；不链接 `dmidecode`（GPL）。本机实测为 v3 (64-bit) entry point，`entry.c` 需优先处理 v3 路径；非 root 走 kenv 摘要，全表走 `/dev/mem`。 |
 | **PCI 配置空间**（`pci/config_space.c`） | ioctl(`/dev/pci`)（包含 `<sys/pciio.h>`） | 读取 BAR、PCIe Link Status；**绝对不链接 libpci (GPL)** |
+| **网络**（`net/`） | `getifaddrs(3)` + `if_data` | 接口名/MAC/MTU/UP·RUNNING/IP 地址；收发统计取 AF_LINK 条目的 `if_data`（不按驱动硬编码 `dev.<drv>.0.stats.*`）；C 侧解析完 sockaddr，Rust 不接触底层结构 |
 | **存储**（`storage/`） | CAM ioctl + `libgeom` | SATA/SAS SMART、GEOM 拓扑 |
 
 ### 4.5 C 侧测试
@@ -366,11 +439,12 @@ void hwinfo_device_free(hwinfo_device_t *dev) {
 | :--- | :--- | :--- |
 | `error/` | `Error` 枚举、`Display`、`From<hwinfo_error_detail_t>` | `core-sys` |
 | `tree/` | `DeviceTree`、`Device`、`OwnedDevice` | `error/`、`core-sys` |
+| `ffi/` | C 动态数组 ↔ Rust `Vec` 的所有权边界（传感器/网络）；`Drop` 调 C free | `core-sys`、`error/`、`model/` |
 | `model/` | `HardwareModel` 及各类详情结构（`serde`） | `tree/` 的 owned 类型 |
 | `collector/` | 调度与各域深度采集封装 | `tree/`、`model/`、`error/` |
 | `util/` | `hwinfo_str_t` → `&str` 边界转换 | `core-sys` |
 
-**边界规则**：`collector/` 不直接调用 `core-sys`，只通过 `tree/` 的 owned 类型和 `error/` 的错误类型工作；`model/` 不依赖 `collector/`，保证数据模型可独立序列化。
+**边界规则**：`collector/` 不直接调用 `core-sys`，只通过 `tree/` 的 owned 类型、`ffi/` 的安全列表类型和 `error/` 的错误类型工作；`model/` 不依赖 `collector/`，保证数据模型可独立序列化。`unsafe` 只允许出现在 `util/str.rs`、`tree/`、`ffi/` 三个边界模块。
 
 ### 5.2 安全封装骨架
 
@@ -402,7 +476,7 @@ impl OwnedDevice {
 
 **关键规则**：
 
-- `unsafe` 集中在 `core-rs` 一个模块，对外只暴露 safe 函数。
+- `unsafe` 只允许出现在 `util/str.rs`、`tree/`、`ffi/` 三个边界模块，对外只暴露 safe 函数。
 - 同步回调，**不要加 `Send + 'static`**。结果通过 userdata 回传或转为 owned 数据后跨线程分发。
 - 回调提前终止语义：回调返回非零且未填 `err` 时，视作正常提前停止，`hwinfo_tree_walk` 应返回 `HWINFO_OK`。
 - 所有 `(ptr, len)` 在边界处用 `slice::from_raw_parts` 构造，**长度校验与指针有效性同时做**。
@@ -464,7 +538,7 @@ hwinfo-freebsd/
 │   │   ├── usb/       (enumerate.c, descriptor.c, match.c)
 │   │   ├── sensors/   (scan.c, temp.c, volt.c, fan.c, describe.c)
 │   │   ├── smbios/    (entry.c, parse.c, type0_bios.c, type1_system.c, type2_board.c, type17_memory.c)
-│   │   ├── net/       (ifaddrs.c, stats.c)
+│   │   ├── net/       (ifaddrs.c, addr.c, stats.c)
 │   │   └── storage/   (geom_topology.c, cam_smart.c)
 │   ├── vendor/smbios-parser/          # 源码集成，保留 Apache 2.0 声明
 │   └── tests/         (test_classify.c, test_device_clone.c, test_class_table.c, test_error.c)
@@ -474,6 +548,7 @@ hwinfo-freebsd/
 │   ├── lib.rs
 │   ├── error/         (mod.rs, display.rs)
 │   ├── tree/          (mod.rs, walk.rs, device.rs, owned.rs)
+│   ├── ffi/           (mod.rs, sensors.rs, net.rs)
 │   ├── model/         (mod.rs, device.rs, cpu.rs, pci.rs, nvme.rs, usb.rs, sensor.rs, memory.rs, net.rs, depth.rs)
 │   ├── collector/     (mod.rs, pci.rs, nvme.rs, usb.rs, sensors.rs, net.rs, smbios.rs)
 │   └── util/          (str.rs)
@@ -604,6 +679,7 @@ cargo build --release -p cli -p gui
 | **集成** | 真实 FreeBSD 环境对比 `dmidecode`/`pciconf`/`nvmecontrol` 输出 | 脚本比对 |
 | **降级** | 非 root 全流程，所有设备以较低 depth 呈现，不崩溃 | 手动 + 脚本 |
 | **FFI 冒烟** | 最小 `DeviceTree::walk` 断言设备树非空 | `core-rs/tests/ffi_smoke.rs` |
+| **M2 冒烟** | 传感器非空且温度在 -60..200°C、含 lo0 与 127.0.0.1、至少一个接口有 MAC、JSON 含 devices/sensors/networks | `core-rs/tests/m2_smoke.rs` |
 
 ---
 
@@ -629,7 +705,7 @@ cargo build --release -p cli -p gui
 | :--- | :--- | :--- | :--- | :--- |
 | **第 1 周** | `common/`、`tree/`、`core-sys/`、`core-rs/tree/` | 仓库结构；`hwinfo_core.h` 初版；`device_tree.c` 最小版（遍历打印设备名）；`core-sys`/`core-rs` 骨架编译通过 | `DeviceTree::walk` 能输出设备列表，bindgen 绑定正确 | 否 |
 | **第 2 周** | `tree/classify_*.c`、`pci/class_table.c`、`pci/class_lookup.c` | 加入 PCI/USB/CPU 分类；`DeviceTree::walk` 安全封装；首个集成测试验证分类结果 | 分类测试通过；ASan 下无内存错误 | 否 |
-| **第 3 周** | `sensors/`、`net/`、`core-rs/collector/{sensors,net}.rs` | M2：传感器 + 网络接口（getifaddrs + sysctl） | 传感器递归扫描覆盖 `coretemp`/`acpi_thermal`/`aibs`；getifaddrs 枚举全部接口 | 否（纯 sysctl/getifaddrs） |
+| **第 3 周** | `sensors/`、`net/`、`core-rs/ffi/`、`core-rs/collector/{sensors,net}.rs` | M2：传感器 + 网络接口（sysctl 树枚举 + getifaddrs；C 数组 + 配套 free） | 传感器覆盖 `acpi_thermal`/`amdtemp`（AMD）/`coretemp`（Intel）且温度合法；getifaddrs 枚举全部接口并带 IP/MAC/统计 | 否（纯 sysctl/getifaddrs） |
 | **后续** | `nvme/`、`usb/`、`smbios/`、`storage/`、`gui/` | M3 PCI 深度 + NVMe SMART；M4 USB + CAM；M5 SMBIOS；M6 GUI + 双主题 + 降级 | 按里程碑验收 | M3：PCI 配置空间、NVMe SMART **是**；M4：USB 描述符、CAM SMART **是**；M5：SMBIOS 全表 **是**；M6：GUI **否** |
 
 **第 1 周优先验证 FFI 边界**：先实现最简单的 `hwinfo_tree_walk` 与设备名访问器，确认 bindgen 绑定、回调、字符串转换全部正确，再扩展 C 模块。
@@ -665,7 +741,7 @@ cargo build --release -p cli -p gui
 ### 13.2 编码约定
 
 - **C 侧**：所有公共函数必须检查参数并填充 `err`；所有分配必须有对应释放；禁止在回调中保存 `hwinfo_device_t` 指针。
-- **Rust 侧**：`unsafe` 仅出现在 `core-rs/src/util/str.rs` 和 `tree/` 的边界模块；所有 safe 函数不得接收裸指针；`Drop` 中只调 C 侧释放函数。
+- **Rust 侧**：`unsafe` 仅出现在 `core-rs/src/util/str.rs`、`tree/`、`ffi/` 的边界模块；所有 safe 函数不得接收裸指针；`Drop` 中只调 C 侧释放函数。
 - **提交前检查**：`cargo clippy -- -D warnings`、`cargo fmt --check`、C 侧 ASan 构建通过。
 
 ### 13.3 新增采集器的标准流程
@@ -674,7 +750,7 @@ cargo build --release -p cli -p gui
 2. `core-c/include/internal/hwinfo_<domain>.h` 声明内部接口。
 3. 若需暴露给 Rust，在 `hwinfo_core.h` 增加访问器函数（不透明句柄 + 输出参数）。
 4. `core-rs/src/model/<domain>.rs` 新建详情结构（`serde`）。
-5. `core-rs/src/collector/<domain>.rs` 新建采集封装。
+5. 若域返回动态数组：`core-rs/src/ffi/<domain>.rs` 做 C 数组 → `Vec` 的所有权边界（`Drop` 调 C free）；然后 `core-rs/src/collector/<domain>.rs` 新建采集封装。
 6. `core-c/tests/test_<domain>.c` 与 `core-rs` 模块内 `#[cfg(test)]` 测试。
 7. `build.rs` 的 glob 自动纳入新 C 文件，**无需修改构建脚本**。
 

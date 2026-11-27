@@ -1,8 +1,23 @@
 //! 文本输出（人类可读）。
 
-use core_rs::model::{DeviceClass, HardwareModel};
+use core_rs::model::{DeviceClass, HardwareModel, SensorKind};
 
-/// 打印分类统计。
+fn format_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit + 1 < UNITS.len() {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{} {}", bytes, UNITS[unit])
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+/// 打印分类统计（设备 / 传感器 / 网络）。
 pub fn print_stats(model: &HardwareModel) {
     println!("schema_version={}", model.schema_version);
     println!("devices={}", model.len());
@@ -15,11 +30,21 @@ pub fn print_stats(model: &HardwareModel) {
     ] {
         println!("{:>8}={}", class.as_str(), model.count(class));
     }
+    println!("sensors={}", model.sensors.len());
+    for kind in [
+        SensorKind::Temperature,
+        SensorKind::Fan,
+        SensorKind::Voltage,
+        SensorKind::Other,
+    ] {
+        println!("  {:<12}= {}", kind.as_str(), model.count_sensors(kind));
+    }
+    println!("networks={}", model.networks.len());
+    let addresses: usize = model.networks.iter().map(|net| net.addresses.len()).sum();
+    println!("addresses={addresses}");
 }
 
-/// 打印设备表；`filter` 为 None 表示全部，`limit` 为 0 表示不限制。
-pub fn print(model: &HardwareModel, filter: Option<DeviceClass>, limit: usize) {
-    // 表头用 format! 生成，避免 print! 宏直接格式化字面量（clippy::print_literal）。
+fn print_devices(model: &HardwareModel, filter: Option<DeviceClass>, limit: usize) {
     let header = format!(
         "{:<5} {:<16} {:<7} {:<30} {:<10} DESC",
         "#", "NAME", "CLASS", "LOCATION", "PCI_CLASS"
@@ -51,4 +76,67 @@ pub fn print(model: &HardwareModel, filter: Option<DeviceClass>, limit: usize) {
         );
     }
     println!("({shown} shown / {} total)", model.len());
+}
+
+fn print_sensors(model: &HardwareModel) {
+    let header = format!(
+        "{:<36} {:<12} {:>10} {:<5} LABEL",
+        "NAME", "KIND", "VALUE", "UNIT"
+    );
+    println!("{header}");
+    for sensor in &model.sensors {
+        println!(
+            "{:<36} {:<12} {:>10.2} {:<5} {}",
+            sensor.name,
+            sensor.kind.as_str(),
+            sensor.value,
+            sensor.unit.as_deref().unwrap_or("-"),
+            sensor.label.as_deref().unwrap_or("-"),
+        );
+    }
+    println!("({} sensors)", model.sensors.len());
+}
+
+fn print_networks(model: &HardwareModel) {
+    let header = format!(
+        "{:<8} {:<18} {:>6} {:<4} {:<4} {:>11} {:>11} ADDRESSES",
+        "NAME", "MAC", "MTU", "UP", "RUN", "RX", "TX"
+    );
+    println!("{header}");
+    for interface in &model.networks {
+        let addresses = interface
+            .addresses
+            .iter()
+            .map(|address| format!("{}/{}", address.address, address.prefix_len))
+            .collect::<Vec<_>>()
+            .join(", ");
+        println!(
+            "{:<8} {:<18} {:>6} {:<4} {:<4} {:>11} {:>11} {}",
+            interface.name,
+            interface.mac.as_deref().unwrap_or("-"),
+            interface.mtu,
+            if interface.up { "up" } else { "down" },
+            if interface.running { "yes" } else { "no" },
+            format_bytes(interface.stats.rx_bytes),
+            format_bytes(interface.stats.tx_bytes),
+            if addresses.is_empty() {
+                "-".to_owned()
+            } else {
+                addresses
+            },
+        );
+    }
+    println!("({} interfaces)", model.networks.len());
+}
+
+/// 打印全部区块：设备、传感器、网络接口。
+pub fn print(model: &HardwareModel, filter: Option<DeviceClass>, limit: usize) {
+    println!("== DEVICES ==");
+    print_devices(model, filter, limit);
+    println!();
+    println!("== SENSORS ==");
+    print_sensors(model);
+    println!();
+    println!("== NETWORKS ==");
+    print_networks(model);
 }

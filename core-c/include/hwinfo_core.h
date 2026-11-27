@@ -145,6 +145,78 @@ hwinfo_device_t *hwinfo_device_clone(const hwinfo_device_t *dev,
 
 void hwinfo_device_free(hwinfo_device_t *dev);
 
+/* ================= 传感器：sysctl 动态枚举（非 root 可用） ================= */
+
+typedef enum {
+    HWINFO_SENSOR_OTHER = 0,
+    HWINFO_SENSOR_TEMPERATURE,
+    HWINFO_SENSOR_FAN,
+    HWINFO_SENSOR_VOLTAGE
+} hwinfo_sensor_kind_t;
+
+/*
+ * 一条传感器读数。
+ * 所有权：name/label/unit 字符串由传感器列表整体持有，随
+ * hwinfo_sensors_free() 一次性释放；在此之前按 hwinfo_str_t 借用语义读取。
+ * 不为每种传感器单独建函数：类型由 kind 区分，发现逻辑全部留在 C 侧。
+ */
+typedef struct {
+    hwinfo_str_t         name;  /* sysctl 全名，如 dev.cpu.0.temperature */
+    hwinfo_str_t         label; /* sysctl OIDDESCR 描述；为空时回退为 name */
+    hwinfo_sensor_kind_t kind;
+    double               value;
+    hwinfo_str_t         unit;  /* "C" / "RPM" / "V"；未知为空串 */
+} hwinfo_sensor_t;
+
+/*
+ * 枚举全部可用传感器（C 侧递归扫描 sysctl 树，非 root）。
+ * 成功：*out_items 由 C 分配、*out_count 为其长度。
+ * 无传感器：*out_items = NULL、*out_count = 0 且返回 HWINFO_OK（不是错误）。
+ * 列表必须用 hwinfo_sensors_free() 释放，不得 free() 裸指针。
+ */
+hwinfo_error_t hwinfo_sensors_enumerate(hwinfo_sensor_t **out_items,
+                                        size_t *out_count,
+                                        hwinfo_error_detail_t *err);
+void hwinfo_sensors_free(hwinfo_sensor_t *items, size_t count);
+
+/* ============= 网络接口：getifaddrs 静态信息 + if_data 统计 ============= */
+
+/* 接口基础信息 + 累计统计（来自 getifaddrs(3) 的 AF_LINK 条目 if_data）。 */
+typedef struct {
+    hwinfo_str_t name; /* em0 / lo0 / wlan0 */
+    hwinfo_str_t mac;  /* "aa:bb:cc:dd:ee:ff"；无 MAC 时 len == 0 */
+    uint32_t     mtu;
+    uint32_t     flags;   /* IFF_* 原始位 */
+    uint8_t      up;      /* IFF_UP */
+    uint8_t      running; /* IFF_RUNNING */
+    uint8_t      _reserved[2];
+    uint64_t     rx_bytes;
+    uint64_t     tx_bytes;
+    uint64_t     rx_packets;
+    uint64_t     tx_packets;
+    uint64_t     rx_errors;
+    uint64_t     tx_errors;
+} hwinfo_net_interface_t;
+
+/* 单条 IP 地址：与接口分表返回，避免在 C 结构里塞二级动态数组。 */
+typedef struct {
+    hwinfo_str_t ifname;
+    hwinfo_str_t address; /* 文本形式，如 192.168.10.52 / fe80::1 */
+    uint8_t      family;  /* 4 或 6 */
+    uint8_t      prefix_len;
+    uint8_t      _reserved[2];
+} hwinfo_net_address_t;
+
+hwinfo_error_t hwinfo_net_interfaces_enumerate(
+    hwinfo_net_interface_t **out_items, size_t *out_count,
+    hwinfo_error_detail_t *err);
+void hwinfo_net_interfaces_free(hwinfo_net_interface_t *items, size_t count);
+
+hwinfo_error_t hwinfo_net_addresses_enumerate(hwinfo_net_address_t **out_items,
+                                              size_t *out_count,
+                                              hwinfo_error_detail_t *err);
+void hwinfo_net_addresses_free(hwinfo_net_address_t *items, size_t count);
+
 /* ================= 专项采集：NVMe SMART（需 root） ================= */
 typedef struct {
     double   temperature_c;      /* 开尔文→摄氏度换算后 */

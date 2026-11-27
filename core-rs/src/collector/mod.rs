@@ -1,14 +1,16 @@
-//! 采集调度：主线程遍历 → owned 深拷贝 → 快照释放后再建模。
-//!
-//! 深度采集（NVMe/PCI/SMBIOS 等）在后续里程碑接入，当前只产出 `Depth::Tree`。
+//! 采集调度：主线程遍历 → owned 深拷贝 → 快照释放后再建模；
+//! 传感器 / 网络接口走各自 C 数组接口（M2）。
+
+pub mod net;
+pub mod sensors;
 
 use crate::error::Error;
 use crate::model::{DeviceInfo, HardwareModel};
 use crate::tree::{DeviceTree, OwnedDevice};
 
-/// 采集整棵设备树的基础信息。
+/// 采集硬件信息矩阵：设备树 + 传感器 + 网络接口。
 ///
-/// 流程严格遵循 SSOT §2.2：
+/// 设备树流程严格遵循 SSOT §2.2：
 /// 1. `walk()` 内部取 devinfo 快照并逐设备回调；
 /// 2. 回调内只做 `OwnedDevice::clone_from()`（深拷贝，脱钩快照）；
 /// 3. `walk()` 返回时快照已释放，之后才访问 owned 数据并转 `HardwareModel`。
@@ -35,5 +37,8 @@ pub fn collect(tree: &DeviceTree) -> Result<HardwareModel, Error> {
     for owned_device in &owned {
         devices.push(DeviceInfo::from_device(&owned_device.as_device())?);
     }
-    Ok(HardwareModel::new(devices))
+
+    let sensor_readings = sensors::collect()?;
+    let networks = net::collect()?;
+    Ok(HardwareModel::new(devices, sensor_readings, networks))
 }

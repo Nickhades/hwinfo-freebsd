@@ -12,7 +12,7 @@ FreeBSD 15.2 原生硬件信息采集：C 核心碰硬件 → `hwinfo_core.h` �
 
 1. **可分发下游 / 禁 GPL**：禁 `dmidecode`、`CPU-X`、`pciutils`/`libpci`（GPL-2.0-or-later）、上游 LGPL `libusb-1.0`。FreeBSD base 的 `-lusb`（源码即 libusb20，BSD-2-Clause）可用；PCI 配置空间走 `/dev/pci` ioctl。
 2. **不硬编码**：发现层全部动态探测（libdevinfo / sysctl / ioctl）；分类映射表只做解释层。
-3. **FFI 是唯一信任边界**：`hwinfo_device_t` 不透明；ABI 只尾部追加；`unsafe` 只在 `core-rs/src/util/str.rs` 与 `tree/` 边界；对外只暴露 safe 函数。
+3. **FFI 是唯一信任边界**：`hwinfo_device_t` 不透明；ABI 只尾部追加；`unsafe` 只在 `core-rs/src/util/str.rs`、`tree/`、`ffi/` 边界；对外只暴露 safe 函数。
 
 ## 2. 并发顺序（死规则）
 
@@ -33,7 +33,9 @@ FreeBSD 15.2 原生硬件信息采集：C 核心碰硬件 → `hwinfo_core.h` �
 - 回调提前终止：返回非零且未填 err → 正常提前停止，`hwinfo_tree_walk` 返回 `HWINFO_OK`。
 - C 分配必有 free；Rust `Drop` 唯一释放点；clone 逐字段 strdup，任一失败统一清理。
 - `hwinfo_core_abi_version()` 与 `HWINFO_CORE_ABI_VERSION` 不匹配 → 封装层 panic。
-- ABI v1 现有访问器：name/driver/desc/pnpinfo/location/class + pci_class_code + clone/free + nvme_read_smart。
+- ABI v1 现有访问器：name/driver/desc/pnpinfo/location/class + pci_class_code + clone/free + nvme_read_smart；
+  传感器/网络用**数组接口**：`hwinfo_sensors_enumerate/free`、`hwinfo_net_{interfaces,addresses}_enumerate/free`
+  （C 分配数组 + 配套 free，字符串归数组所有；空列表返回 NULL/0 且 `HWINFO_OK`）。
 
 ## 4. 编码规范与文件规模
 
@@ -64,25 +66,28 @@ FreeBSD 15.2 原生硬件信息采集：C 核心碰硬件 → `hwinfo_core.h` �
 | libclang | `/usr/local/llvm19/lib/libclang.so`，**必须** `LIBCLANG_PATH`（已在 `.cargo/config.toml` 注入）；PATH 里只有 `llvm-config19` |
 | 已装 | gtk4 4.22.5（dev + pkg-config）、pkgconf、cmake、ninja、llvm19、libpciaccess 0.19(MIT)、libpci 3.15.0(**GPL，禁用**)、Xorg（`DISPLAY=:0.0`，GUI 可本机测） |
 | root | **已配置免密 sudo**（`/usr/local/etc/sudoers.d/90-zxy-nopasswd`，0440，`sudo -n` 已验证）；`pkg` 被 node_modules 抢占（用 `/usr/sbin/pkg`）；**无 `librt`** |
-| 非 root 可用 | devinfo 全树（340 设备）、`/dev/pci` `PCIOCGETCONF`、`kenv` 28 个 `smbios.*`、geom、ACPI 温度 |
+| 非 root 可用 | devinfo 全树（342 设备）、`sysctl` 全树枚举（`CTL_SYSCTL_NEXT`）、传感器（acpi_thermal/amdtemp/cpu）、`getifaddrs` 接口+统计、`/dev/pci` `PCIOCGETCONF`、`kenv` 28 个 `smbios.*`、geom |
 | 非 root 被拒 | `PCIOCREAD`(EPERM)、`/dev/nvme*`(0600 root:wheel)、`/dev/mem`(0640 root:kmem)、`/dev/xpt0`、libusb 枚举、CAM（以上均已经 root 侧验证可读） |
 | 链接名实测 | `-ldevinfo`、`-lgeom`、`-lusb` 可用；`-lusb20` **失败**；`-lpci` 不可用且 GPL |
 
-## 7. 当前进度（W1：FFI 骨架 + C 核心树层）
+## 7. 当前进度（W1 + M2 已完成）
 
 ```text
 Cargo.toml                          # workspace: members = ["core-sys","core-rs","cli"]
 .cargo/config.toml                  # LIBCLANG_PATH=/usr/local/llvm19/lib
 .gitignore / LICENSE(BSD-2-Clause) / README.md
-core-c/include/hwinfo_core.h        # ABI v1 定稿
-core-c/include/internal/{hwinfo_common,hwinfo_tree}.h
+core-c/include/hwinfo_core.h        # ABI v1 定稿（设备树 + 传感器/网络数组 API）
+core-c/include/internal/{hwinfo_common,hwinfo_tree,hwinfo_sensors,hwinfo_net}.h
 core-c/src/common/{abi,error,str}.c
 core-c/src/tree/{walk,device,classify,classify_pci,classify_cpu,classify_usb}.c
+core-c/src/sensors/{scan,temp,fan,volt,describe}.c
+core-c/src/net/{ifaddrs,addr,stats}.c
 core-sys/{Cargo.toml,build.rs,src/lib.rs}       # cc + bindgen
-core-rs/src/{lib.rs, error/{mod,display}.rs, util/str.rs,
-             tree/{mod,device,owned,walk}.rs, model/{mod,depth,device}.rs,
-             collector/mod.rs}
-core-rs/tests/ffi_smoke.rs
+core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net}.rs,
+             tree/{mod,device,owned,walk}.rs,
+             model/{mod,depth,device,sensor,net}.rs,
+             collector/{mod,sensors,net}.rs}
+core-rs/tests/{ffi_smoke,m2_smoke}.rs
 cli/src/{main.rs, output/{mod,text}.rs}
 # build.rs 实测 link 行：-l static=hwinfo_core -l devinfo -l geom -l usb
 ```
@@ -109,6 +114,19 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - CLI：`hwinfo --stats | --class pci|usb|cpu --limit N | --format text|json`；
   实测 `devices=342 pci=41 usb=12 cpu=16`，`ffi_smoke` 6 项 + 单测 3 项 + core-sys 2 项全部通过。
 
+### M2（传感器 + 网络，已完成）
+
+- **传感器**：C 侧用 `CTL_SYSCTL_NEXT` 全树枚举（12.5k 节点 ≈11ms，**不 spawn 子进程**），
+  按 `temperature/sensor/fan/volt` 筛候选；温度按 sysctl 格式 `IK`（int Kelvin，10^prec）解码为 °C。
+  实测 **18 个**：16×`dev.cpu.N.temperature` + `dev.amdtemp.0.core0.sensor0` + `hw.acpi.thermal.tz0.temperature`
+  （AMD 平台同一 die 会重复暴露，属预期；无 `coretemp`/`aibs`，W3 验收按 amdtemp）。
+- **网络**：`getifaddrs(3)` 的 AF_LINK 条目直接带 `if_data` 统计（避免按驱动硬编码 `dev.<drv>.0.stats.*`），
+  `SIOCGIFMTU` 取 MTU；实测 **4 接口**（lo0/re0/ue0/wlan0）+ **7 地址**（127.0.0.1、::1、ue0 10.83.82.58、wlan0 192.168.10.52 等）。
+- **跨语言数组**：C `malloc` 数组 + `hwinfo_*_free`；Rust `ffi/` 模块 RAII（`Drop` 调 C free），
+  字段读时立即 copy 成 `String`/数值；空列表返回 `NULL/0` 且 `HWINFO_OK`（不报错）。
+- **测试**：`m2_smoke` 3 项（温度合法性、lo0/127.0.0.1/MAC、JSON 三区块）；全仓 **14 项全绿**，fmt/clippy 通过。
+- **CLI**：`--stats`、text 三区块（DEVICES/SENSORS/NETWORKS）、`--format json` 输出 devices+sensors+networks。
+
 ### root 验收实测（2026-11-27，`sudo -n`）
 
 - **NVMe**：`nvmecontrol identify nvme0` OK（SAMSUNG MZVLB512HBJQ-000L2 / FW 3L1QEXF7 / NVMe 1.3.0）；
@@ -131,6 +149,6 @@ C1 `-lusb20`→`-lusb`；C2 删 libpci 改 `/dev/pci` ioctl；C3 GTK4 LGPL-2.1+ 
 1. **C4**：vendored `smbios-parser`（brunexgeek/smbios-parser，Apache-2.0）需验证支持 **SMBIOS 3.x 64-bit entry point**；非 root 走 kenv 摘要、全表走 `/dev/mem`(root)。
 2. ~~C10 root 验收~~ **已解除**（免密 sudo），验收数据见 §7；M3+ 可直接用 `sudo -n` 跑。
 3. ~~git init + LICENSE~~ **已完成**：main 分支首个提交；LICENSE = BSD-2-Clause；workspace 根沿用当前目录（SSOT 的 `hwinfo-freebsd/` 视为图示名）。
-4. **W1 收尾已完成**（core-rs + CLI + ffi_smoke，测试 11 项全绿，见 §7）。下一步 M2：
-   `sensors/`（sysctl 递归扫描，本机可测 `hw.acpi.thermal.*` / `dev.cpu.*.temperature` / `dev.amdtemp.*`）
-   + `net/`（getifaddrs）；随后 M3（PCI 配置空间 + NVMe SMART，root 可测，参考值见 §7）。
+4. **M2 已完成**（传感器 + 网络，测试累计 14 项全绿，见 §7）。下一步 **M3**：
+   `pci/config_space.c`（`/dev/pci` ioctl，BAR/PCIe Link Status）+ `nvme/`（`NVME_PASSTHROUGH_CMD`；
+   root 可测，参考值：43.85°C / percentage_used=6 / available_spare=100 / data_units_read=293746499）。

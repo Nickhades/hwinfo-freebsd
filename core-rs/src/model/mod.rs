@@ -2,9 +2,13 @@
 
 mod depth;
 mod device;
+mod net;
+mod sensor;
 
 pub use depth::Depth;
 pub use device::{DeviceClass, DeviceInfo};
+pub use net::{IpFamily, NetworkAddress, NetworkInterface, NetworkStats};
+pub use sensor::{SensorKind, SensorReading};
 
 use serde::{Deserialize, Serialize};
 
@@ -14,15 +18,23 @@ pub struct HardwareModel {
     /// 模型结构版本（与 FFI ABI 版本独立）。
     pub schema_version: u32,
     pub devices: Vec<DeviceInfo>,
+    pub sensors: Vec<SensorReading>,
+    pub networks: Vec<NetworkInterface>,
 }
 
 impl HardwareModel {
     pub const SCHEMA_VERSION: u32 = 1;
 
-    pub fn new(devices: Vec<DeviceInfo>) -> Self {
+    pub fn new(
+        devices: Vec<DeviceInfo>,
+        sensors: Vec<SensorReading>,
+        networks: Vec<NetworkInterface>,
+    ) -> Self {
         Self {
             schema_version: Self::SCHEMA_VERSION,
             devices,
+            sensors,
+            networks,
         }
     }
 
@@ -39,6 +51,14 @@ impl HardwareModel {
         self.devices
             .iter()
             .filter(|device| device.class == class)
+            .count()
+    }
+
+    /// 指定类型的传感器计数。
+    pub fn count_sensors(&self, kind: SensorKind) -> usize {
+        self.sensors
+            .iter()
+            .filter(|sensor| sensor.kind == kind)
             .count()
     }
 }
