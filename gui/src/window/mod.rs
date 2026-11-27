@@ -35,6 +35,7 @@ mod state;
 mod status_bar;
 mod tabs;
 mod timers;
+pub(crate) mod tree_expand;
 pub(crate) mod tree_model;
 mod wire;
 

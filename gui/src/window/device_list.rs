@@ -11,6 +11,7 @@ use gtk4 as gtk;
 use core_rs::model::{GpuInfo, HardwareModel};
 
 pub use super::device_rows::{DeviceFilter, RowData, RowKind};
+use super::tree_expand::{expand_bus_roots, restore_expanded};
 use super::tree_model::TreeRow;
 
 pub struct RowsView {
@@ -190,93 +191,6 @@ pub(crate) fn row_from_object(object: &glib::Object) -> Option<RowData> {
     }
     let boxed = object.downcast_ref::<glib::BoxedAnyObject>()?;
     Some((*boxed.borrow::<RowData>()).clone())
-}
-
-fn row_id(row: &gtk::TreeListRow) -> Option<String> {
-    let item = row.item()?;
-    row_from_object(&item).map(|data| data.tree_id)
-}
-
-fn expand_bus_roots(tree_model: &gtk::TreeListModel, expanded: &RefCell<HashSet<String>>) {
-    for position in 0..tree_model.n_items() {
-        let Some(row) = tree_model.child_row(position) else {
-            continue;
-        };
-        if !row.is_expandable() {
-            continue;
-        }
-        let Some(item) = row.item() else {
-            continue;
-        };
-        let Some(data) = row_from_object(&item) else {
-            continue;
-        };
-        if data.kind != RowKind::Device {
-            continue;
-        }
-        row.set_expanded(true);
-        if let Some(id) = row_id(&row) {
-            expanded.borrow_mut().insert(id);
-        }
-
-        let Some(children) = row.children() else {
-            continue;
-        };
-        for child_position in 0..children.n_items() {
-            let Some(child) = row.child_row(child_position) else {
-                continue;
-            };
-            if !child.is_expandable() {
-                continue;
-            }
-            let Some(child_item) = child.item() else {
-                continue;
-            };
-            let Some(child_data) = row_from_object(&child_item) else {
-                continue;
-            };
-            if ["pcib", "xhci", "ehci", "uhub"]
-                .iter()
-                .any(|prefix| child_data.name.to_ascii_lowercase().starts_with(prefix))
-            {
-                child.set_expanded(true);
-                if let Some(id) = row_id(&child) {
-                    expanded.borrow_mut().insert(id);
-                }
-            }
-        }
-    }
-}
-
-/// 重建后恢复用户上次的展开状态（内存级；刷新/过滤重建都保持）。
-fn restore_expanded(tree_model: &gtk::TreeListModel, expanded: &RefCell<HashSet<String>>) {
-    let saved = expanded.borrow().clone();
-    for position in 0..tree_model.n_items() {
-        let Some(row) = tree_model.child_row(position) else {
-            continue;
-        };
-        restore_row(&row, &saved);
-    }
-}
-
-fn restore_row(row: &gtk::TreeListRow, saved: &HashSet<String>) {
-    let Some(id) = row_id(row) else {
-        return;
-    };
-    if saved.contains(&id) && row.is_expandable() {
-        row.set_expanded(true);
-    }
-    if !row.is_expanded() {
-        return;
-    }
-    let Some(children) = row.children() else {
-        return;
-    };
-    for position in 0..children.n_items() {
-        if let Some(child) = row.child_row(position) {
-            restore_row(&child, saved);
-        }
-    }
 }
 
 /// 去掉实时徽标前缀，保留原始 subtitle。
