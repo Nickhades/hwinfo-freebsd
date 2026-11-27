@@ -17,15 +17,22 @@ use super::devd;
 use super::load_model;
 use super::AppState;
 
-/// 启动传感器实时刷新（只重采 sysctl 读数，不重采设备树）。
-pub fn start_sensor_refresh(state: &Rc<AppState>) {
-    let state = state.clone();
-    gtk::glib::timeout_add_seconds_local(1, move || {
+/// 重启传感器刷新（500ms/1s/2s；0 = 暂停），只重采 sysctl 读数。
+pub fn restart_sensor_refresh(state: &Rc<AppState>, interval_ms: u64) {
+    if let Some(source) = state.sensor_timer.borrow_mut().take() {
+        source.remove();
+    }
+    if interval_ms == 0 {
+        return;
+    }
+    let state_for_timer = state.clone();
+    let source = gtk::glib::timeout_add_local(Duration::from_millis(interval_ms), move || {
         if let Ok(sensors) = collector::sensors::collect() {
-            state.update_live_sensors(&sensors);
+            state_for_timer.update_live_sensors(&sensors);
         }
         gtk::glib::ControlFlow::Continue
     });
+    *state.sensor_timer.borrow_mut() = Some(source);
 }
 
 /// 启动热插拔监听：优先 devd seqpacket；不可用时回退 15s 轮询。

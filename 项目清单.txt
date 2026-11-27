@@ -737,6 +737,11 @@ impl OwnedDevice {
 - **v2.5 传感器图表**：新增 `SensorKind::Frequency` 与 C `freq.c`（`dev.cpu.N.freq` 动态探测）；
   16 核温度叠图 + 风扇/频率长条（相对观测峰值，不伪造无传感器数据）。
 - **ABI 追加**：`hwinfo_cpu_microcode()`、`HWINFO_SENSOR_FREQUENCY`（尾部追加，旧字段不变）。
+
+- **v3.0 导出/刷新率**：核心报告生成移到 `core-rs/src/report.rs`（纯函数，CLI/GUI 共用）；
+  CLI 支持 `hwinfo --export PATH`（.json/.txt）。GUI 顶栏增加传感器采样间隔下拉
+  （500ms/1s/2s/暂停），`timers::restart_sensor_refresh` 替换 glib SourceId；
+  多核图 Y 轴按 60s min/max ±5°C 动态缩放，Round join/cap + 最高温包络渐变填充。
 - **v2 微调**：概览下区左侧 SMBIOS 卡 + 右侧 cairo 组成环形图；Sparkline 按温度状态
   绿/橙/红并加渐变填充；CPU 核默认聚合一行（双击/工具栏展开，聚合详情，cpuN 列去重为
   ACPI）；存储页自动后台补采 nvmeX 深度数据并把 NVMe 磨损/温度内联进 ndaX 卡片

@@ -94,7 +94,7 @@ core-c/src/cpu/microcode.c
 core-c/src/storage/{enumerate,cam_smart,geom_topology}.c
 core-c/vendor/smbios-parser/                    # Apache-2.0，独立编译不套 -Werror
 core-sys/{Cargo.toml,build.rs,src/lib.rs}       # cc + bindgen
-core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,cpu,sensors,net,pci,nvme,smbios,usb,storage}.rs,
+core-rs/src/{lib.rs, report.rs, error/*, util/str.rs, ffi/{mod,cpu,sensors,net,pci,nvme,smbios,usb,storage}.rs,
              tree/{mod,device,owned,walk}.rs,
              model/{mod,cpu,depth,device,sensor,net,pci,nvme,smbios,usb,storage}.rs,
              collector/{mod,cpu,sensors,net,smbios,usb,storage}.rs}
@@ -322,10 +322,25 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   不显示假数据；devd 路径是 FreeBSD 标准接口，非设备型号硬编码。
 - **文件规模**：`window/mod 227`、`device_rows 238`、`sensor_page 162`、`sensor_chart 151`、
   `multi_chart 129`、`report 178`，全部 ≤250。
-- **验证**：26 项非 root 测试全绿；fmt/clippy 全 workspace 通过；root 下 CLI 输出
+- **验证**：27 项非 root 测试全绿；fmt/clippy 全 workspace 通过；root 下 CLI 输出
   `microcode=0xa70410a`；GUI 截图 `gui-cpuid.png`、`gui-sensors.png`。
 - **未完成/需真机验证**：devd 真实 USB/ACPI 插拔事件未在本会话触发（socket 已连接）；
   导出 FileDialog 的自动化点击被当前 X 叠加窗口阻断，按钮/回调已接线但需人工点一次确认。
+
+### v3.0 导出/动态图表/刷新率（本地完成，未推送）
+
+- **CLI 导出**：报告文本纯函数移到 `core-rs/src/report.rs`，CLI 新增
+  `hwinfo --export PATH`（`.json` = 完整模型，`.txt` = HWiNFO 风格）；
+  GUI `FileDialog` 只负责选路径 + `fs::write`，不再持有报告生成逻辑。
+- **多核图动态缩放**：`multi_chart.rs` 用过去 60s 的 min/max ±5°C padding，
+  `LineJoin::Round` + `LineCap::Round`，并给最高温度包络加半透明 LinearGradient 填充；
+  纯文本 `report::text` 在 core-rs 单测。
+- **刷新率可调**：顶栏 `DropDown`（500ms / 1s / 2s / 暂停）；`timers::restart_sensor_refresh`
+  持有/替换 glib SourceId；devd 热插拔路径独立，暂停采样不影响热插拔。
+- **验证**：CLI `--export /tmp/report-cli.{txt,json}` 实测写入；JSON 含 CPUID；
+  `cargo fmt/clippy` 全 workspace 通过；27 项测试全绿（报告文本测试在 core-rs）。
+- **仍未验证**：GUI FileDialog 自动点击受当前 X 叠加窗口影响，需要人工点一次顶栏下载按钮；
+  devd 真实插拔事件仍待实机 USB 验证。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 

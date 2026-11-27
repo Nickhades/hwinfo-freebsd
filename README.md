@@ -60,15 +60,18 @@ cargo build --release -p cli -p gui
 ./target/release/hwinfo --limit 10            # 文本设备树 + 传感器/网络/存储/USB
 ./target/release/hwinfo --format json         # 完整 JSON（devices/sensors/networks/usb_devices/storage）
 sudo ./target/release/hwinfo --format json    # 深度信息（PCI/NVMe/SMBIOS 全表/USB/SMART）
+./target/release/hwinfo --export report.txt   # 导出 HWiNFO 风格文本报告
+./target/release/hwinfo --export report.json  # 导出完整 JSON（含 CPUID）
 
 ./target/release/hwinfo-gui                   # 浅色启动
 HWINFO_THEME=dark ./target/release/hwinfo-gui # 暗色启动
 sudo ./target/release/hwinfo-gui              # “全量模式”（需 X 权限，建议 XAUTHORITY 加持）
 ```
 
-GUI 交互：顶部 Tab 切换概览/传感器/设备/存储；设备页双击 CPU 聚合行或“CPU 核心”开关展开，
-点 cpu0 查看 CPUID 深度；顶栏下载按钮导出 JSON/TXT；传感器页 1s 刷新、16 核温度叠图 +
-风扇/频率长条；存储页自动读取 NVMe SMART 并内联到 ndaX；devd 事件驱动热插拔。
+GUI 交互：顶部 Tab 切换概览/传感器/设备/存储；顶栏刷新率下拉可选 500ms/1s/2s/暂停，
+下载按钮导出 JSON/TXT；设备页双击 CPU 聚合行或“CPU 核心”开关展开，点 cpu0 查看 CPUID 深度；
+传感器页 16 核温度叠图（动态 Y 轴 ±5°C + 渐变 + 圆角）和风扇/频率长条；
+存储页自动读取 NVMe SMART 并内联到 ndaX；devd 事件驱动热插拔。
 
 ## 打包与 CI
 

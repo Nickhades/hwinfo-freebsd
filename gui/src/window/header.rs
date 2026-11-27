@@ -10,6 +10,7 @@ pub struct Header {
     pub bar: gtk::HeaderBar,
     pub refresh: gtk::Button,
     pub export: gtk::Button,
+    pub refresh_rate: gtk::DropDown,
     pub theme: gtk::ToggleButton,
 }
 
@@ -21,7 +22,7 @@ pub fn build(initial_theme: Theme, switcher: &gtk::StackSwitcher) -> Header {
     let title = gtk::Label::new(Some("FreeBSD HWINFO"));
     title.set_xalign(0.0);
     title.add_css_class("title");
-    let subtitle = gtk::Label::new(Some("硬件信息矩阵 · v2 仪表盘"));
+    let subtitle = gtk::Label::new(Some("硬件信息矩阵 · v3 仪表盘"));
     subtitle.set_xalign(0.0);
     subtitle.add_css_class("subtitle");
     title_text.append(&title);
@@ -37,14 +38,19 @@ pub fn build(initial_theme: Theme, switcher: &gtk::StackSwitcher) -> Header {
     let dark = initial_theme == Theme::Dark;
     let theme = gtk::ToggleButton::with_label(if dark { "浅色" } else { "暗色" });
     theme.set_active(dark);
+    let refresh_rate = gtk::DropDown::from_strings(&["500 ms", "1 s", "2 s", "暂停"]);
+    refresh_rate.set_selected(1);
+    refresh_rate.set_tooltip_text(Some("传感器采样间隔（热插拔仍由 devd 实时监听）"));
     bar.pack_end(&theme);
     bar.pack_end(&refresh);
     bar.pack_end(&export);
+    bar.pack_end(&refresh_rate);
 
     Header {
         bar,
         refresh,
         export,
+        refresh_rate,
         theme,
     }
 }

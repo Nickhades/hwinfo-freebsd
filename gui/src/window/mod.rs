@@ -49,8 +49,10 @@ pub struct AppState {
     loading: RefCell<HashSet<usize>>,
     /// 设备页的实时传感器卡片（详情总览重建时整体替换）。
     sensor_cards: RefCell<Vec<(String, SensorCard)>>,
-    /// 传感器页图表/长条/标签句柄（1s 刷新）。
+    /// 传感器页图表/长条/标签句柄（刷新率可调）。
     sensor_page: RefCell<Option<SensorPage>>,
+    /// 当前传感器定时器 source（用于 500ms/1s/2s/暂停切换）。
+    sensor_timer: RefCell<Option<gtk::glib::SourceId>>,
     /// 概览页温度卡（1s 刷新）。
     temp_card: RefCell<Option<MetricCard>>,
     loading_model: RefCell<bool>,
@@ -108,6 +110,7 @@ pub fn build(app: &gtk::Application) {
         loading: RefCell::new(HashSet::new()),
         sensor_cards: RefCell::new(Vec::new()),
         sensor_page: RefCell::new(None),
+        sensor_timer: RefCell::new(None),
         temp_card: RefCell::new(None),
         loading_model: RefCell::new(false),
         device_count: Cell::new(0),
@@ -192,7 +195,7 @@ pub fn build(app: &gtk::Application) {
         }
     });
 
-    timers::start_sensor_refresh(&state);
+    timers::restart_sensor_refresh(&state, 1000);
     timers::start_hotplug_watch(&state);
     load_model(state);
 }

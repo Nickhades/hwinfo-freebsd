@@ -4,14 +4,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use gtk::cairo::{Context, LineCap};
+use gtk::cairo::{Context, LineCap, LineJoin, LinearGradient};
 use gtk::prelude::*;
 use gtk4 as gtk;
 
 pub type ChartColor = (f64, f64, f64);
 
 struct Series {
-    name: String,
     color: ChartColor,
     points: VecDeque<f64>,
 }
@@ -35,8 +34,7 @@ impl MultiChart {
         let series: Vec<Series> = specs
             .iter()
             .enumerate()
-            .map(|(index, (name, color))| Series {
-                name: name.clone(),
+            .map(|(index, (_name, color))| Series {
                 color: *color,
                 points: VecDeque::from(vec![initial.get(index).copied().unwrap_or(0.0)]),
             })
@@ -79,17 +77,21 @@ fn draw(cr: &Context, width: i32, height: i32, series: &[Series]) {
     if data.is_empty() {
         return;
     }
-    let min = data
+
+    // 动态范围：过去 60 秒所有序列的最小/最大，再上下留 5°C padding。
+    let raw_min = data
         .iter()
         .flat_map(|series| series.points.iter().copied())
         .fold(f64::INFINITY, f64::min);
-    let max = data
+    let raw_max = data
         .iter()
         .flat_map(|series| series.points.iter().copied())
         .fold(f64::NEG_INFINITY, f64::max);
+    let min = raw_min - 5.0;
+    let max = raw_max + 5.0;
     let span = (max - min).max(5.0);
 
-    // 三条水平参考线 + 右侧刻度（不引入任何固定温度阈值）。
+    // 三条水平参考线 + 右侧刻度（跟随动态范围）。
     cr.set_line_width(1.0);
     for step in 0..=2 {
         let ratio = step as f64 / 2.0;
@@ -100,23 +102,53 @@ fn draw(cr: &Context, width: i32, height: i32, series: &[Series]) {
         let _ = cr.stroke();
         cr.set_source_rgba(0.45, 0.49, 0.55, 0.75);
         cr.set_font_size(9.0);
-        cr.move_to(w - 3.0, y + 3.0);
-        let _ = cr.show_text(&format!("{:.0}", min + ratio * span));
+        cr.move_to(w - 44.0, y + 3.0);
+        let _ = cr.show_text(&format!("{:.0}°C", min + ratio * span));
     }
 
+    let x_of =
+        |index: usize, len: usize| pad + index as f64 * (w - pad * 2.0) / (len - 1).max(1) as f64;
+    let y_of = |value: f64| h - pad - ((value - min) / span) * (h - pad * 2.0);
+
+    // 以每列最高温度画一条“包络”渐变填充，避免 16 条填充互相遮盖。
+    let max_len = data
+        .iter()
+        .map(|series| series.points.len())
+        .max()
+        .unwrap_or(0);
+    if max_len >= 2 {
+        cr.move_to(x_of(0, max_len), h - pad);
+        for index in 0..max_len {
+            if let Some(value) = data
+                .iter()
+                .filter_map(|series| series.points.get(index).copied())
+                .reduce(f64::max)
+            {
+                cr.line_to(x_of(index, max_len), y_of(value));
+            }
+        }
+        cr.line_to(x_of(max_len - 1, max_len), h - pad);
+        cr.close_path();
+        let gradient = LinearGradient::new(0.0, pad, 0.0, h - pad);
+        gradient.add_color_stop_rgba(0.0, 0.302, 0.671, 0.969, 0.16);
+        gradient.add_color_stop_rgba(1.0, 0.302, 0.671, 0.969, 0.0);
+        cr.set_source(&gradient).ok();
+        let _ = cr.fill();
+    }
+
+    // 16 条曲线本体：round join/cap，避免折点出现尖角。
     for series in &data {
         let count = series.points.len();
         if count == 0 {
             continue;
         }
-        let step = (w - pad * 2.0) / (count - 1).max(1) as f64;
         cr.set_source_rgb(series.color.0, series.color.1, series.color.2);
         cr.set_line_width(1.5);
         cr.set_line_cap(LineCap::Round);
+        cr.set_line_join(LineJoin::Round);
         for (index, value) in series.points.iter().enumerate() {
-            let x = pad + index as f64 * step;
-            let ratio = (value - min) / span;
-            let y = h - pad - ratio * (h - pad * 2.0);
+            let x = x_of(index, count);
+            let y = y_of(*value);
             if index == 0 {
                 cr.move_to(x, y);
             } else {
@@ -125,5 +157,4 @@ fn draw(cr: &Context, width: i32, height: i32, series: &[Series]) {
         }
         let _ = cr.stroke();
     }
-    let _ = data.first().map(|series| &series.name);
 }

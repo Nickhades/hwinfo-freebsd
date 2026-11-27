@@ -64,6 +64,8 @@ Measured with LTO + strip (dynamic linking):
 ./target/release/hwinfo --limit 10            # text: devices/sensors/network/storage/USB
 ./target/release/hwinfo --format json         # full JSON model
 sudo ./target/release/hwinfo --format json    # deep info (PCI/NVMe/SMBIOS/USB/SMART)
+./target/release/hwinfo --export report.txt   # HWiNFO-style text report
+./target/release/hwinfo --export report.json  # full JSON (incl. CPUID)
 
 ./target/release/hwinfo-gui                   # light theme
 HWINFO_THEME=dark ./target/release/hwinfo-gui # dark theme

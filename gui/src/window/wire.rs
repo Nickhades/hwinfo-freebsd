@@ -9,7 +9,7 @@ use crate::report;
 use crate::theme::{self, Theme};
 
 use super::header::Header;
-use super::{load_model, AppState};
+use super::{load_model, timers, AppState};
 
 pub fn connect_header(state: &Rc<AppState>, header: &Header, window: &gtk::ApplicationWindow) {
     // 主题切换
@@ -36,6 +36,21 @@ pub fn connect_header(state: &Rc<AppState>, header: &Header, window: &gtk::Appli
         header
             .refresh
             .connect_clicked(move |_| load_model(state.clone()));
+    }
+    // 传感器刷新率：500ms / 1s / 2s / 暂停
+    {
+        let state = state.clone();
+        header
+            .refresh_rate
+            .connect_selected_notify(move |dropdown| {
+                let interval = match dropdown.selected() {
+                    0 => 500,
+                    2 => 2000,
+                    3 => 0,
+                    _ => 1000,
+                };
+                timers::restart_sensor_refresh(&state, interval);
+            });
     }
     // 导出报告
     {

@@ -2,6 +2,7 @@
 
 mod output;
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, ValueEnum};
@@ -24,6 +25,9 @@ struct Args {
     /// 只打印统计信息
     #[arg(long)]
     stats: bool,
+    /// 导出报告到文件（.json = 完整 JSON，.txt = HWiNFO 风格文本）
+    #[arg(long, value_name = "PATH")]
+    export: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -70,6 +74,19 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     let tree = DeviceTree::new()?;
     let model = collector::collect(&tree)?;
 
+    if let Some(path) = &args.export {
+        let is_text = path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"));
+        let content = if is_text {
+            core_rs::report::text(&model)
+        } else {
+            format!("{}\n", serde_json::to_string_pretty(&model)?)
+        };
+        std::fs::write(path, content)?;
+        eprintln!("hwinfo: 报告已写入 {}", path.display());
+        return Ok(());
+    }
     if args.stats {
         output::text::print_stats(&model);
         return Ok(());
