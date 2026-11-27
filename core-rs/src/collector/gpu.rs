@@ -23,6 +23,12 @@ pub fn collect(devices: &[DeviceInfo]) -> Option<GpuInfo> {
 pub fn collect_nvidia(devices: &[DeviceInfo]) -> Option<GpuInfo> {
     let device = nvidia_device(devices)?;
     let device_name = device.name.clone();
+    let node_present = std::path::Path::new("/dev/nvidiactl").exists();
+    let fallback_note = if node_present {
+        "检测到 /dev/nvidiactl；内核传感器 ioctl 尚未实现，且 nvidia-smi 不可用"
+    } else {
+        "未加载 NVIDIA 驱动或 nvidia-smi 不可用；无传感器数据"
+    };
     let mut gpu = GpuInfo {
         name: format!(
             "NVIDIA GPU（{}）",
@@ -36,7 +42,7 @@ pub fn collect_nvidia(devices: &[DeviceInfo]) -> Option<GpuInfo> {
         sclk_mhz: None,
         mclk_mhz: None,
         device_name,
-        note: Some("未加载 NVIDIA 驱动或 nvidia-smi 不可用；无传感器数据".to_owned()),
+        note: Some(fallback_note.to_owned()),
     };
     if let Some((temp, load, used, total)) = query_nvidia_smi() {
         gpu.temp_c = temp;

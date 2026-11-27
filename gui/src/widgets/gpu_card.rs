@@ -124,11 +124,17 @@ pub fn build_nvidia(gpu: &GpuInfo) -> gtk::Box {
         value.add_css_class("muted");
     }
     card.append(&value);
-    let detail = gtk::Label::new(Some(
+    let detail_text = if let (Some(load), Some(used), Some(total)) =
+        (gpu.load_pct, gpu.vram_used_mb, gpu.vram_total_mb)
+    {
+        format!("负载 {load}% · 显存 {used}/{total} MB")
+    } else {
         gpu.note
             .as_deref()
-            .unwrap_or("nvidia-smi 已读取；负载/显存见详情"),
-    ));
+            .unwrap_or("nvidia-smi 已读取；负载/显存见详情")
+            .to_owned()
+    };
+    let detail = gtk::Label::new(Some(&detail_text));
     detail.set_xalign(0.0);
     detail.set_wrap(true);
     detail.add_css_class("muted");

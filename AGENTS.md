@@ -410,7 +410,7 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   实测 39–44°C、负载 0–29%、VRAM 约 426MB。概览/传感器页实时卡，树行 `[°C | %]` 徽标。
 - **构建降级**：build.rs 用 pkg-config 探测 `libdrm_amdgpu`，有则链接/编译真实查询；
   CI 无库时 C stub 返回 present=0，CLI/GUI 不崩、GPU 卡隐藏。新增 `m8_smoke` 边界测试。
-- **NVIDIA**：先查 `dev.nvidia.*`/`/dev/nvidiactl`，再以 700ms 严格超时执行
+- **NVIDIA**：检测 `/dev/nvidiactl` 是否存在，并以 700ms 严格超时执行
   `nvidia-smi --query-gpu=...`；本机无驱动/无命令，返回 `vendor=NVIDIA` 占位 +
   “传感器不可用”说明，UI 不显示假温度。
 - **实时联动**：`RowsView` 维护 `tree_id → (ListStore, position)`；定时器只对 GPU 行做

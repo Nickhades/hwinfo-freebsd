@@ -38,7 +38,7 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **GPU 实时（v3.5）**：AMDGPU 经 libdrm 读温度/负载/频率/显存，概览和传感器页
   实时卡片；GPU 温度作为独立紫色序列叠加到 60s 大图，读不到时不画线；
   `vgapci1` 树行 `[温度 | 负载]` 徽标每 1s 原位更新，不重建树、不丢展开状态。
-  NVIDIA 先探测 `dev.nvidia.*`/`/dev/nvidiactl`/`nvidia-smi`（700ms 超时），
+  NVIDIA 先检测 `/dev/nvidiactl` 是否存在，并优先执行 `nvidia-smi`（700ms 严格超时），
   无驱动时明确显示“传感器不可用”，不伪造数据。
 - **报告导出**：顶栏一键保存完整 JSON 或 HWiNFO 风格文本（论坛求助）。
 - **热插拔**：devd `/var/run/devd.seqpacket.pipe` 事件驱动（250ms 防抖），socket 不可用时
