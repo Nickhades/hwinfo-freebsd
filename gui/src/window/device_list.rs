@@ -27,6 +27,7 @@ pub struct RowsView {
     show_all: Cell<bool>,
     filter: Cell<DeviceFilter>,
     search: RefCell<String>,
+    pre_search_expanded: RefCell<Option<HashSet<String>>>,
     expanded: Rc<RefCell<HashSet<String>>>,
     initialized: Cell<bool>,
 }
@@ -67,6 +68,7 @@ impl RowsView {
             show_all: Cell::new(false),
             filter: Cell::new(DeviceFilter::All),
             search: RefCell::new(String::new()),
+            pre_search_expanded: RefCell::new(None),
             expanded,
             locations,
             initialized: Cell::new(false),
@@ -145,6 +147,14 @@ impl RowsView {
     }
 
     pub fn set_search(&self, query: &str) {
+        let query = query.trim();
+        if query.is_empty() {
+            if let Some(saved) = self.pre_search_expanded.borrow_mut().take() {
+                *self.expanded.borrow_mut() = saved;
+            }
+        } else if self.pre_search_expanded.borrow().is_none() {
+            *self.pre_search_expanded.borrow_mut() = Some(self.expanded.borrow().clone());
+        }
         *self.search.borrow_mut() = query.to_owned();
     }
 
