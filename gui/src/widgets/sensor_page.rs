@@ -5,9 +5,10 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use core_rs::model::{SensorKind, SensorReading};
+use core_rs::model::{GpuInfo, HardwareModel, SensorKind, SensorReading};
 
 use super::detail_common::{clear, section};
+use super::gpu_card::GpuCard;
 use super::sensor_bars::{self, BarRow};
 use super::sensor_chart::{self, ChartPanel};
 
@@ -21,10 +22,12 @@ pub struct SensorPage {
     chart: Option<ChartPanel>,
     bars: Vec<BarRow>,
     rows: Vec<SensorRow>,
+    gpu: Option<GpuCard>,
 }
 
 /// 构建传感器页。
-pub fn build_page(container: &gtk::Box, sensors: &[SensorReading]) -> SensorPage {
+pub fn build_page(container: &gtk::Box, model: &HardwareModel) -> SensorPage {
+    let sensors = &model.sensors;
     clear(container);
     let title = gtk::Label::new(Some(&format!("传感器实时读数 · {} 项", sensors.len())));
     title.set_xalign(0.0);
@@ -38,6 +41,10 @@ pub fn build_page(container: &gtk::Box, sensors: &[SensorReading]) -> SensorPage
     hint.add_css_class("subtitle");
     container.append(&hint);
 
+    let gpu = model
+        .gpu
+        .as_ref()
+        .map(|gpu| super::gpu_card::sensor_card(container, gpu));
     let chart = sensor_chart::build(container, sensors);
     container.append(&section("风扇 / 频率"));
     let bars = sensor_bars::build(container, sensors);
@@ -88,10 +95,18 @@ pub fn build_page(container: &gtk::Box, sensors: &[SensorReading]) -> SensorPage
         container.append(&grid);
     }
 
-    SensorPage { chart, bars, rows }
+    SensorPage {
+        chart,
+        bars,
+        rows,
+        gpu,
+    }
 }
 
-pub fn update(page: &SensorPage, sensors: &[SensorReading]) {
+pub fn update(page: &SensorPage, sensors: &[SensorReading], gpu: Option<&GpuInfo>) {
+    if let (Some(card), Some(gpu)) = (&page.gpu, gpu) {
+        card.update(gpu);
+    }
     if let Some(chart) = &page.chart {
         chart.update(sensors);
     }

@@ -54,8 +54,16 @@ pub fn summary_text(model: &HardwareModel) -> String {
             )
         })
         .unwrap_or_else(|| "SMBIOS 不可用".to_owned());
+    let battery = model
+        .battery
+        .as_ref()
+        .map(|battery| {
+            let icon = if battery.charging { "⚡🔋" } else { "🔋" };
+            format!(" · {icon}{:.0}%", battery.capacity_percent.unwrap_or(0.0))
+        })
+        .unwrap_or_default();
     format!(
-        "{mode} · {} 设备 · {} 传感器 · {} 网络接口 · {} USB · {smbios}",
+        "{mode} · {} 设备 · {} 传感器 · {} 网络接口 · {} USB{battery} · {smbios}",
         model.len(),
         model.sensors.len(),
         model.networks.len(),

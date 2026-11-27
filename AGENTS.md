@@ -91,25 +91,26 @@ core-c/src/nvme/{passthrough,identify_ctrl,identify_ns,smart,node_match}.c
 core-c/src/usb/{enumerate,descriptor}.c
 core-c/src/smbios/{entry,kenv,parse,type0_bios,type1_system,type2_board,type17_memory}.c
 core-c/src/cpu/microcode.c
-core-c/src/storage/{enumerate,cam_smart,geom_topology}.c
+core-c/src/{battery/battery.c,gpu/amdgpu.c,storage/{enumerate,cam_smart,geom_topology}.c}
 core-c/vendor/smbios-parser/                    # Apache-2.0，独立编译不套 -Werror
 core-sys/{Cargo.toml,build.rs,src/lib.rs}       # cc + bindgen
 core-rs/src/{lib.rs, report.rs, error/*, util/str.rs, ffi/{mod,cpu,sensors,net,pci,nvme,smbios,usb,storage}.rs,
              tree/{mod,device,owned,walk}.rs,
-             model/{mod,cpu,depth,device,sensor,net,pci,nvme,smbios,usb,storage}.rs,
-             collector/{mod,cpu,sensors,net,smbios,usb,storage}.rs}
-core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke,m7_smoke}.rs
+             model/{mod,battery,cpu,depth,device,gpu,sensor,net,pci,nvme,smbios,usb,storage}.rs,
+             collector/{mod,battery,cpu,gpu,sensors,net,smbios,usb,storage}.rs}
+core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke,m7_smoke,m8_smoke}.rs
 cli/src/{main.rs, output/{mod,text}.rs}
 gui/src/{main,app}.rs,
              report.rs, window/{mod,tabs,cpu_group,detail_panel,device_list,device_rows,
                      row_context,devd,wire,status_bar,state,header,timers}.rs,
              theme/{mod,light,dark}.rs, icon/mod.rs,
-             widgets/{mod,smart_bar,sensor_card,multi_chart,sensor_chart,sensor_bars,
-                      metric_card,distribution,system_info_card,nvme_health,overview_page,
-                      sensor_page,storage_page,storage_protocol,detail_common,detail_cpu,
-                      detail_cpu_group,detail_device,detail_overview,detail_usb,detail_storage}.rs}
+             widgets/{mod,battery_card,gpu_card,smart_bar,sensor_card,multi_chart,
+                      sensor_chart,sensor_bars,metric_card,distribution,system_info_card,
+                      nvme_health,overview_page,sensor_page,storage_page,storage_protocol,
+                      detail_common,detail_cpu,detail_cpu_group,detail_device,
+                      detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors}.png
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
@@ -398,6 +399,19 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   关闭窗口时原子写（`.tmp` → rename）。`window/config.rs` 156 行。
 - **验证**：配置恢复到 1080×700、网络过滤、500ms 刷新、展开 `pcib0/pcib2/pcib3`；
   关窗后写回。截图 `gui-devices-filter.png`。fmt/clippy/27 项测试全绿。
+
+### v3.5 电池健康 + GPU 实时传感器（本地完成，未发布）
+
+- **电池**：`core-c/src/battery/battery.c` 打开 `/dev/acpi`，`ACPIIO_BATT_GET_BIX`
+  取设计容量/满充容量/循环，`GET_BST` 取剩余/电压/状态；mAh 自动按电压换算 mWh。
+  本机实测健康度 **88.9%（53320/60000 mWh）**、286 次循环、电量 99%，概览卡 + 状态栏。
+- **GPU**：`core-c/src/gpu/amdgpu.c` 经 `/dev/dri/renderD128` + libdrm_amdgpu 查询
+  `AMDGPU_INFO_SENSOR_*`（温度/负载/SCLK/MCLK）与 VRAM heap；本机 iGPU 1002:15bf，
+  实测 39–44°C、负载 0–29%、VRAM 约 426MB。概览/传感器页实时卡，树行 `[°C | %]` 徽标。
+- **构建降级**：build.rs 用 pkg-config 探测 `libdrm_amdgpu`，有则链接/编译真实查询；
+  CI 无库时 C stub 返回 present=0，CLI/GUI 不崩、GPU 卡隐藏。新增 `m8_smoke` 边界测试。
+- **NVIDIA**：未实现 `/dev/nvidiactl`，UI 不显示假数据；后续可单独加探测。
+- **验证**：28 项测试、fmt/clippy 全绿；截图 `gui-v35-overview.png`、`gui-v35-sensors.png`。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 

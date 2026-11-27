@@ -7,8 +7,10 @@ use gtk4 as gtk;
 
 use core_rs::model::{DeviceClass, HardwareModel, SensorKind};
 
+use super::battery_card;
 use super::detail_common::{clear, format_bytes, opt, section, title, warn};
 use super::distribution;
+use super::gpu_card;
 use super::metric_card::MetricCard;
 use super::system_info_card;
 
@@ -98,6 +100,12 @@ pub fn build(container: &gtk::Box, model: &HardwareModel) -> OverviewPage {
         model.count(DeviceClass::Usb)
     ));
     grid.attach(&pci_card.widget(), 2, 1, 1, 1);
+    if let Some(battery) = &model.battery {
+        grid.attach(&battery_card::build(battery), 0, 2, 1, 1);
+    }
+    if let Some(gpu) = &model.gpu {
+        grid.attach(&gpu_card::build(gpu), 1, 2, 1, 1);
+    }
     container.append(&grid);
 
     let lower = gtk::Box::new(gtk::Orientation::Horizontal, 10);

@@ -14,8 +14,7 @@ impl AppState {
         self.rows.populate(&model);
         let overview = overview_page::build(&self.overview_box, &model);
         *self.temp_card.borrow_mut() = overview.temp;
-        *self.sensor_page.borrow_mut() =
-            Some(sensor_page::build_page(&self.sensors_box, &model.sensors));
+        *self.sensor_page.borrow_mut() = Some(sensor_page::build_page(&self.sensors_box, &model));
         storage_page::build_page(&self.storage_box, &model);
         *self.sensor_cards.borrow_mut() = detail_panel::overview(&self.detail, &model);
         self.status.set_text(&status_bar::summary_text(&model));
@@ -43,8 +42,9 @@ impl AppState {
 
     /// 1s 实时刷新：传感器页 Sparkline、概览温度卡、设备页总览卡片。
     pub(super) fn update_live_sensors(&self, sensors: &[SensorReading]) {
+        let gpu = collector::gpu::collect(&self.model.borrow().devices);
         if let Some(page) = self.sensor_page.borrow().as_ref() {
-            sensor_page::update(page, sensors);
+            sensor_page::update(page, sensors, gpu.as_ref());
         }
 
         if let Some(card) = self.temp_card.borrow().as_ref() {

@@ -477,6 +477,57 @@ hwinfo_error_t hwinfo_storage_read_smart(const char *device_name,
                                          hwinfo_storage_smart_t *out,
                                          hwinfo_error_detail_t *err);
 
+/* 电池信息（ACPI _BIX/_BST；容量统一换算为 mWh）。 */
+typedef struct {
+    uint8_t  present;
+    uint8_t  charging;
+    uint8_t  critical;
+    uint8_t  has_health;
+    uint8_t  health_percent;
+    uint8_t  capacity_percent;
+    uint8_t  has_cycles;
+    uint8_t  _reserved;
+    uint32_t design_mwh;
+    uint32_t last_full_mwh;
+    uint32_t remaining_mwh;
+    uint32_t design_voltage_mv;
+    uint32_t present_voltage_mv;
+    uint32_t cycle_count;
+    int32_t  rate_mw;              /* -1 = unknown */
+    char     model[32];
+    char     serial[32];
+    char     note[128];
+} hwinfo_battery_info_t;
+
+/* 读取电池 0；无电池/无权限返回错误码，但不崩溃。 */
+hwinfo_error_t hwinfo_battery_read(hwinfo_battery_info_t *out,
+                                   hwinfo_error_detail_t *err);
+
+/* GPU 实时传感器（AMDGPU；无 libdrm/无权限时 present=0）。 */
+typedef struct {
+    uint8_t  present;
+    uint8_t  vendor;              /* 1 = AMD（当前实现） */
+    uint8_t  has_temp;
+    uint8_t  has_load;
+    uint8_t  has_sclk;
+    uint8_t  has_mclk;
+    uint8_t  has_vram;
+    uint8_t  _reserved;
+    int32_t  temp_millicelsius;
+    uint32_t load_pct;
+    uint32_t sclk_mhz;
+    uint32_t mclk_mhz;
+    uint64_t vram_total_bytes;
+    uint64_t vram_used_bytes;
+    char     name[64];
+    char     device_name[32];     /* 对应 devinfo 节点，如 vgapci1 */
+    char     note[128];
+} hwinfo_gpu_info_t;
+
+/* 读取 AMDGPU 传感器；失败只填 note/present=0，不返回半截脏值。 */
+hwinfo_error_t hwinfo_gpu_read(hwinfo_gpu_info_t *out,
+                               hwinfo_error_detail_t *err);
+
 #ifdef __cplusplus
 }
 #endif

@@ -2,7 +2,9 @@
 //! 传感器 / 网络接口走各自 C 数组接口（M2）；
 //! PCI 配置空间 / NVMe SMART 走深度采集（M3，需要 root，失败只降级不报错）。
 
+pub mod battery;
 pub mod cpu;
+pub mod gpu;
 pub mod net;
 pub mod sensors;
 pub mod smbios;
@@ -85,6 +87,8 @@ fn collect_impl(tree: &DeviceTree, deep: bool) -> Result<HardwareModel, Error> {
     usb::match_to_devices(&mut devices, &usb_devices);
     let storage = storage::collect();
     let cpu_info = cpu::collect();
+    let battery = battery::collect();
+    let gpu = gpu::collect(&devices);
     let mut model = HardwareModel::new(
         smbios,
         devices,
@@ -94,6 +98,8 @@ fn collect_impl(tree: &DeviceTree, deep: bool) -> Result<HardwareModel, Error> {
         storage,
     );
     model.cpu = cpu_info;
+    model.battery = battery;
+    model.gpu = gpu;
     Ok(model)
 }
 

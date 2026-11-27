@@ -40,6 +40,59 @@ pub fn text(model: &HardwareModel) -> String {
         out.push('\n');
     }
 
+    if let Some(battery) = &model.battery {
+        out.push_str("[BATTERY]\n");
+        out.push_str(&format!(
+            "health={}% capacity={}% status={}\n",
+            battery
+                .health_percent
+                .map(|value| format!("{value:.1}"))
+                .unwrap_or_else(|| "-".to_owned()),
+            battery
+                .capacity_percent
+                .map(|value| format!("{value:.0}"))
+                .unwrap_or_else(|| "-".to_owned()),
+            if battery.charging {
+                "charging"
+            } else {
+                "discharging"
+            }
+        ));
+        out.push_str(&format!(
+            "design={}mWh last_full={}mWh remaining={}mWh cycles={}\n",
+            battery.design_mwh,
+            battery.last_full_mwh,
+            battery.remaining_mwh,
+            battery
+                .cycle_count
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "-".to_owned())
+        ));
+        out.push('\n');
+    }
+
+    if let Some(gpu) = &model.gpu {
+        out.push_str("[GPU]\n");
+        out.push_str(&format!("{} ({})\n", gpu.name, gpu.vendor));
+        out.push_str(&format!(
+            "temp={} load={} sclk={}mhz mclk={}mhz vram={}/{}MB\n",
+            gpu.temp_c
+                .map(|value| format!("{value:.1}C"))
+                .unwrap_or_else(|| "-".to_owned()),
+            gpu.load_pct
+                .map(|value| format!("{value}%"))
+                .unwrap_or_else(|| "-".to_owned()),
+            gpu.sclk_mhz.unwrap_or(0),
+            gpu.mclk_mhz.unwrap_or(0),
+            gpu.vram_used_mb.unwrap_or(0),
+            gpu.vram_total_mb.unwrap_or(0),
+        ));
+        if let Some(note) = &gpu.note {
+            out.push_str(&format!("note: {note}\n"));
+        }
+        out.push('\n');
+    }
+
     if let Some(smbios) = &model.smbios {
         out.push_str("[SMBIOS]\n");
         out.push_str(&format!(

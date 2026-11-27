@@ -1,0 +1,105 @@
+//! 概览页 GPU 实时卡（v3.5，AMDGPU）。
+
+use gtk::prelude::*;
+use gtk4 as gtk;
+
+use core_rs::model::GpuInfo;
+
+pub fn build(gpu: &GpuInfo) -> gtk::Box {
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    card.add_css_class("card");
+    card.set_hexpand(true);
+
+    let title = gtk::Label::new(Some("GPU 实时"));
+    title.set_xalign(0.0);
+    title.add_css_class("metric-title");
+    card.append(&title);
+
+    let temp = gpu
+        .temp_c
+        .map(|value| format!("{value:.1} °C"))
+        .unwrap_or_else(|| "—".to_owned());
+    let value = gtk::Label::new(Some(&temp));
+    value.set_xalign(0.0);
+    value.add_css_class("metric-value");
+    if let Some(temp) = gpu.temp_c {
+        value.add_css_class(if temp < 70.0 {
+            "good"
+        } else if temp < 85.0 {
+            "warn"
+        } else {
+            "bad"
+        });
+    }
+    card.append(&value);
+
+    let load = gpu.load_pct.unwrap_or(0);
+    let line = format!(
+        "负载 {load}% · 显存 {}/{} MB",
+        gpu.vram_used_mb.unwrap_or(0),
+        gpu.vram_total_mb.unwrap_or(0)
+    );
+    let detail = gtk::Label::new(Some(&line));
+    detail.set_xalign(0.0);
+    detail.add_css_class("subtitle");
+    card.append(&detail);
+
+    let clocks = format!(
+        "SCLK {} MHz · MCLK {} MHz",
+        gpu.sclk_mhz.unwrap_or(0),
+        gpu.mclk_mhz.unwrap_or(0)
+    );
+    let clock_label = gtk::Label::new(Some(&clocks));
+    clock_label.set_xalign(0.0);
+    clock_label.add_css_class("muted");
+    card.append(&clock_label);
+    card
+}
+
+/// 传感器页 GPU 卡片句柄：1s 定时器更新温度和负载。
+pub struct GpuCard {
+    temp: gtk::Label,
+    load: gtk::Label,
+}
+
+pub fn sensor_card(container: &gtk::Box, gpu: &GpuInfo) -> GpuCard {
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    card.add_css_class("card");
+    let heading = gtk::Label::new(Some("GPU 实时 · AMDGPU"));
+    heading.set_xalign(0.0);
+    heading.add_css_class("metric-title");
+    card.append(&heading);
+    let temp = gtk::Label::new(None);
+    temp.set_xalign(0.0);
+    temp.add_css_class("metric-value");
+    let load = gtk::Label::new(None);
+    load.set_xalign(0.0);
+    load.add_css_class("subtitle");
+    card.append(&temp);
+    card.append(&load);
+    container.append(&card);
+    let handle = GpuCard {
+        temp: temp.clone(),
+        load: load.clone(),
+    };
+    handle.update(gpu);
+    handle
+}
+
+impl GpuCard {
+    pub fn update(&self, gpu: &GpuInfo) {
+        let temp = gpu
+            .temp_c
+            .map(|value| format!("{value:.1} °C"))
+            .unwrap_or_else(|| "—".to_owned());
+        self.temp.set_text(&temp);
+        let load = gpu.load_pct.unwrap_or(0);
+        self.load.set_text(&format!(
+            "负载 {load}% · SCLK {} MHz · MCLK {} MHz · 显存 {}/{} MB",
+            gpu.sclk_mhz.unwrap_or(0),
+            gpu.mclk_mhz.unwrap_or(0),
+            gpu.vram_used_mb.unwrap_or(0),
+            gpu.vram_total_mb.unwrap_or(0)
+        ));
+    }
+}

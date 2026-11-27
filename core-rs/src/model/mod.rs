@@ -1,8 +1,10 @@
 //! 数据模型（serde 可序列化；不依赖 collector，可独立序列化）。
 
+mod battery;
 mod cpu;
 mod depth;
 mod device;
+mod gpu;
 mod net;
 mod nvme;
 mod pci;
@@ -11,9 +13,11 @@ mod smbios;
 mod storage;
 mod usb;
 
+pub use battery::BatteryInfo;
 pub use cpu::{CpuCache, CpuInfo};
 pub use depth::Depth;
 pub use device::{DeviceClass, DeviceInfo};
+pub use gpu::GpuInfo;
 pub use net::{IpFamily, NetworkAddress, NetworkInterface, NetworkStats};
 pub use nvme::{NvmeControllerInfo, NvmeCriticalWarning, NvmeDevice, NvmeSmart};
 pub use pci::{PciBar, PciInfo, PciLink};
@@ -32,6 +36,12 @@ pub struct HardwareModel {
     /// CPUID 深度信息（v2.1；CPU0/物理包）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cpu: Option<CpuInfo>,
+    /// ACPI 电池（v3.5；笔记本无电池时 None）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battery: Option<BatteryInfo>,
+    /// GPU 实时传感器（v3.5；当前 AMDGPU）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<GpuInfo>,
     /// SMBIOS 面板（主板 / BIOS / 系统 / 内存条）；CLI 中位于最前。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub smbios: Option<SmbiosInfo>,
@@ -58,6 +68,8 @@ impl HardwareModel {
         Self {
             schema_version: Self::SCHEMA_VERSION,
             cpu: None,
+            battery: None,
+            gpu: None,
             smbios,
             devices,
             sensors,

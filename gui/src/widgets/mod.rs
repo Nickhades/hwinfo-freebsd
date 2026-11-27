@@ -1,5 +1,6 @@
 //! 自定义控件。
 
+pub mod battery_card;
 pub mod detail_common;
 pub mod detail_cpu;
 pub mod detail_cpu_group;
@@ -9,6 +10,7 @@ pub mod detail_overview;
 pub mod detail_storage;
 pub mod detail_usb;
 pub mod distribution;
+pub mod gpu_card;
 pub mod metric_card;
 pub mod multi_chart;
 pub mod nvme_health;

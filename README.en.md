@@ -37,6 +37,7 @@ layer builds the typed model shared by the CLI and the GTK4 GUI
 - **Report export**: one-click JSON or HWiNFO-style text via native file dialog.
 - **Hot-plug**: devd `/var/run/devd.seqpacket.pipe` event-driven refresh (250ms debounce),
   with a 15s polling fallback only when the socket is unavailable.
+- **Battery/GPU (v3.5)**: ACPI _BIX/_BST battery health + AMDGPU live sensors (temp/load/clocks/VRAM); NVIDIA sensors not faked.
 - **Storage protocol stack** (v3.4: exact daN↔umass sernum matching, protocol source labels): per-disk physical interface / transport / protocol, NVMe PCIe link and USB BOT/UASP detection.
 - **GUI (v3 bus topology)**: Tabbed stack + metric cards/donut; real `TreeListModel`
   hierarchy (`pcib0 → pcib1 → vgapci0/hdac0`) with bridges expanded and CPU cores collapsed;

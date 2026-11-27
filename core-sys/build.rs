@@ -22,7 +22,8 @@ fn main() {
     // 1. 编译 C 核心：glob 收集，新增采集器无需改构建脚本
     let pattern = core_c.join("src/**/*.c");
     let sources = glob::glob(&pattern.to_string_lossy()).unwrap();
-    cc::Build::new()
+    let mut cc_build = cc::Build::new();
+    cc_build
         .files(sources.filter_map(Result::ok))
         .include(&include)
         .include(&include_internal)
@@ -31,8 +32,22 @@ fn main() {
         .flag_if_supported("-std=c11")
         .flag_if_supported("-Wall")
         .flag_if_supported("-Wextra")
-        .flag_if_supported("-Werror") // 开发期开启；vendor 第三方代码除外
-        .compile("hwinfo_core");
+        .flag_if_supported("-Werror"); // 开发期开启；vendor 第三方代码除外
+
+    // 可选 GPU：有 libdrm_amdgpu 才编译真实 AMDGPU 查询；CI 无库时 GPU 采集降级。
+    let mut have_libdrm = false;
+    if let Ok(libdrm) = pkg_config::Config::new().probe("libdrm_amdgpu") {
+        have_libdrm = true;
+        for path in &libdrm.include_paths {
+            cc_build.include(path);
+        }
+        cc_build.define("HWINFO_HAVE_LIBDRM", None);
+        let _ = pkg_config::Config::new().probe("libdrm");
+    }
+    if !have_libdrm {
+        println!("cargo:warning=libdrm_amdgpu not found; GPU sensors disabled");
+    }
+    cc_build.compile("hwinfo_core");
 
     // 2. vendor 第三方源码单独编译：不套 -Werror，避免第三方告警阻断构建
     let vendor_pattern = vendor.join("**/*.c");
