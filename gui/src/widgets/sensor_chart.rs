@@ -3,9 +3,11 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use core_rs::model::{SensorKind, SensorReading};
+use core_rs::model::{GpuInfo, SensorKind, SensorReading};
 
 use super::multi_chart::{ChartColor, MultiChart};
+
+const GPU_COLOR: ChartColor = (0.608, 0.349, 0.714);
 
 const PALETTE: [ChartColor; 16] = [
     (0.302, 0.671, 0.969),
@@ -35,10 +37,16 @@ pub struct ChartPanel {
     chart: MultiChart,
     pub legend: Vec<LegendItem>,
     names: Vec<String>,
+    gpu_index: Option<usize>,
+    gpu_legend: Option<LegendItem>,
 }
 
 /// 构建 CPU 核心温度叠图；没有 CPU 温度传感器时返回 None。
-pub fn build(container: &gtk::Box, sensors: &[SensorReading]) -> Option<ChartPanel> {
+pub fn build(
+    container: &gtk::Box,
+    sensors: &[SensorReading],
+    gpu: Option<&GpuInfo>,
+) -> Option<ChartPanel> {
     let mut selected: Vec<&SensorReading> = sensors
         .iter()
         .filter(|sensor| sensor.kind == SensorKind::Temperature && is_cpu_core(sensor))
@@ -49,17 +57,27 @@ pub fn build(container: &gtk::Box, sensors: &[SensorReading]) -> Option<ChartPan
     selected.truncate(PALETTE.len());
     selected.sort_by_key(|a| core_sort_key(a));
 
-    let specs: Vec<(String, ChartColor)> = selected
+    let gpu_temp = gpu.and_then(|gpu| gpu.temp_c);
+    let mut specs: Vec<(String, ChartColor)> = selected
         .iter()
         .enumerate()
         .map(|(index, sensor)| (short_name(sensor), PALETTE[index]))
         .collect();
-    let initial: Vec<f64> = selected.iter().map(|sensor| sensor.value).collect();
+    let mut initial: Vec<f64> = selected.iter().map(|sensor| sensor.value).collect();
+    let gpu_index = gpu_temp.map(|temp| {
+        specs.push(("GPU".to_owned(), GPU_COLOR));
+        initial.push(f64::from(temp));
+        selected.len()
+    });
     let chart = MultiChart::new(&specs, &initial, 60);
 
     let card = gtk::Box::new(gtk::Orientation::Vertical, 8);
     card.add_css_class("card");
-    let heading = gtk::Label::new(Some("CPU 核心温度 · 最近 60 秒"));
+    let heading = gtk::Label::new(Some(if gpu_index.is_some() {
+        "CPU 核心 + GPU 温度 · 最近 60 秒"
+    } else {
+        "CPU 核心温度 · 最近 60 秒"
+    }));
     heading.set_xalign(0.0);
     heading.add_css_class("metric-title");
     card.append(&heading);
@@ -90,17 +108,47 @@ pub fn build(container: &gtk::Box, sensors: &[SensorReading]) -> Option<ChartPan
             label,
         });
     }
+    let mut gpu_legend = None;
+    if let (Some(_index), Some(_gpu)) = (gpu_index, gpu) {
+        let label = gtk::Label::new(None);
+        label.set_markup(&format!(
+            "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> GPU {:.1}°C",
+            (GPU_COLOR.0 * 255.0) as u8,
+            (GPU_COLOR.1 * 255.0) as u8,
+            (GPU_COLOR.2 * 255.0) as u8,
+            gpu_temp.unwrap_or(0.0)
+        ));
+        label.add_css_class("subtitle");
+        legend.insert(&label, -1);
+        gpu_legend = Some(LegendItem {
+            name: "gpu.amdgpu.temperature".to_owned(),
+            label,
+        });
+    }
     card.append(&legend);
     container.append(&card);
     Some(ChartPanel {
         chart,
         legend: items,
         names: selected.iter().map(|sensor| sensor.name.clone()).collect(),
+        gpu_index,
+        gpu_legend,
     })
 }
 
 impl ChartPanel {
-    pub fn update(&self, sensors: &[SensorReading]) {
+    pub fn update(&self, sensors: &[SensorReading], gpu: Option<&GpuInfo>) {
+        if let (Some(index), Some(temp)) = (self.gpu_index, gpu.and_then(|gpu| gpu.temp_c)) {
+            self.chart.push(index, f64::from(temp));
+            if let Some(item) = &self.gpu_legend {
+                item.label.set_markup(&format!(
+                    "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> GPU {temp:.1}°C",
+                    (GPU_COLOR.0 * 255.0) as u8,
+                    (GPU_COLOR.1 * 255.0) as u8,
+                    (GPU_COLOR.2 * 255.0) as u8,
+                ));
+            }
+        }
         for (index, name) in self.names.iter().enumerate() {
             if let Some(sensor) = sensors.iter().find(|sensor| sensor.name == *name) {
                 self.chart.push(index, sensor.value);

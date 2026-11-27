@@ -742,7 +742,8 @@ impl OwnedDevice {
   C 基于盘名 + `dev.umass.*.%pnpinfo` 判定 NVMe/PCIe、SATA/AHCI、USB/BOT/UASP；
   GUI 存储页画协议栈并关联 nvme0 PCIe Link，BOT 降级提示。
 - **v3.5 电池/GPU**：ACPI `_BIX/_BST` 读电池健康/循环/电量；AMDGPU libdrm
-  `AMDGPU_INFO_SENSOR_*` + VRAM heap 读 GPU 温度/负载/频率/显存；无 libdrm/无设备自动降级。
+  `AMDGPU_INFO_SENSOR_*` + VRAM heap 读 GPU 温度/负载/频率/显存；无 libdrm/无设备自动降级；
+  GPU 温度独立紫色序列进 60s 图，树行徽标原位 splice 不重建树。
 - **v3.4 可用性**：`DIOCGIDENT ↔ umass sernum` 精确映射多 USB 盘并标注协议来源；
   设备页“全部/仅存储/仅网络”过滤；窗口/Tab/过滤/刷新率/展开状态写入
   `~/.config/hwinfo-freebsd/config.ini`。

@@ -45,7 +45,7 @@ pub fn build_page(container: &gtk::Box, model: &HardwareModel) -> SensorPage {
         .gpu
         .as_ref()
         .map(|gpu| super::gpu_card::sensor_card(container, gpu));
-    let chart = sensor_chart::build(container, sensors);
+    let chart = sensor_chart::build(container, sensors, model.gpu.as_ref());
     container.append(&section("风扇 / 频率"));
     let bars = sensor_bars::build(container, sensors);
 
@@ -108,7 +108,7 @@ pub fn update(page: &SensorPage, sensors: &[SensorReading], gpu: Option<&GpuInfo
         card.update(gpu);
     }
     if let Some(chart) = &page.chart {
-        chart.update(sensors);
+        chart.update(sensors, gpu);
     }
     sensor_bars::update(&page.bars, sensors);
     for row in &page.rows {

@@ -110,7 +110,7 @@ gui/src/{main,app}.rs,
                       detail_common,detail_cpu,detail_cpu_group,detail_device,
                       detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree}.png
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
@@ -411,7 +411,11 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - **构建降级**：build.rs 用 pkg-config 探测 `libdrm_amdgpu`，有则链接/编译真实查询；
   CI 无库时 C stub 返回 present=0，CLI/GUI 不崩、GPU 卡隐藏。新增 `m8_smoke` 边界测试。
 - **NVIDIA**：未实现 `/dev/nvidiactl`，UI 不显示假数据；后续可单独加探测。
-- **验证**：28 项测试、fmt/clippy 全绿；截图 `gui-v35-overview.png`、`gui-v35-sensors.png`。
+- **实时联动**：`RowsView` 维护 `tree_id → (ListStore, position)`；定时器只对 GPU 行做
+  `splice` 替换 `RowData`，不重建 TreeListModel；实测展开 `pcib0/pcib5` 持续 8s 未塌陷。
+  60s 图把 GPU 温度作为独立紫色序列（缺失不画线、不喂 0），图例固定 GPU 项。
+- **验证**：28 项测试、fmt/clippy 全绿；截图 `gui-v35-overview.png`、`gui-v35-sensors.png`、
+  `gui-v35-tree.png`。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 

@@ -8,7 +8,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
 
-use core_rs::model::HardwareModel;
+use core_rs::model::{GpuInfo, HardwareModel};
 
 pub use super::device_rows::{DeviceFilter, RowData, RowKind};
 use super::tree_model::TreeRow;
@@ -17,6 +17,8 @@ pub struct RowsView {
     root_store: gio::ListStore,
     /// tree_id → 子节点 ListStore；TreeListModel 的 create_func 从这里取。
     children: Rc<RefCell<HashMap<String, gio::ListStore>>>,
+    /// tree_id → (所在 ListStore, 行号)；实时徽标只 splice 这一行。
+    locations: Rc<RefCell<HashMap<String, (gio::ListStore, u32)>>>,
     /// 保留 TreeListModel 生命周期（ColumnView 持有 selection → model）。
     tree_model: gtk::TreeListModel,
     pub selection: gtk::SingleSelection,
@@ -33,6 +35,7 @@ impl RowsView {
         let children: Rc<RefCell<HashMap<String, gio::ListStore>>> =
             Rc::new(RefCell::new(HashMap::new()));
         let expanded: Rc<RefCell<HashSet<String>>> = Rc::new(RefCell::new(HashSet::new()));
+        let locations = Rc::new(RefCell::new(HashMap::new()));
         let create_children = children.clone();
         let tree_model = gtk::TreeListModel::new(root_store.clone(), false, false, move |object| {
             let boxed = object.downcast_ref::<glib::BoxedAnyObject>()?;
@@ -62,6 +65,7 @@ impl RowsView {
             show_all: Cell::new(false),
             filter: Cell::new(DeviceFilter::All),
             expanded,
+            locations,
             initialized: Cell::new(false),
         }
     }
@@ -69,6 +73,7 @@ impl RowsView {
     pub fn populate(&self, model: &HardwareModel) {
         self.root_store.remove_all();
         self.children.borrow_mut().clear();
+        self.locations.borrow_mut().clear();
         for root in super::tree_model::build(model, self.show_all.get(), self.filter.get()) {
             self.install(None, root);
         }
@@ -94,14 +99,27 @@ impl RowsView {
             None
         } else {
             let store = gio::ListStore::new::<glib::BoxedAnyObject>();
-            self.children.borrow_mut().insert(tree_id, store.clone());
+            self.children
+                .borrow_mut()
+                .insert(tree_id.clone(), store.clone());
             Some(store)
         };
         let boxed = glib::BoxedAnyObject::new(node.row);
-        match parent {
-            Some(parent) => parent.append(&boxed),
-            None => self.root_store.append(&boxed),
-        }
+        let (store, position) = match parent {
+            Some(parent) => {
+                let position = parent.n_items();
+                parent.append(&boxed);
+                (parent.clone(), position)
+            }
+            None => {
+                let position = self.root_store.n_items();
+                self.root_store.append(&boxed);
+                (self.root_store.clone(), position)
+            }
+        };
+        self.locations
+            .borrow_mut()
+            .insert(tree_id, (store, position));
         if let Some(child_store) = child_store {
             for child in node.children {
                 self.install(Some(&child_store), child);
@@ -124,6 +142,38 @@ impl RowsView {
 
     pub fn expanded_ids(&self) -> HashSet<String> {
         self.expanded.borrow().clone()
+    }
+
+    /// 只替换 GPU 对应行，不重建 TreeListModel；展开/选中状态保持不变。
+    pub fn update_gpu_badge(&self, gpu: Option<&GpuInfo>) {
+        let Some(gpu) = gpu else {
+            return;
+        };
+        let Some(device_name) = gpu.device_name.as_deref() else {
+            return;
+        };
+        let badge = format!(
+            "[{} | {}]",
+            gpu.temp_c
+                .map(|value| format!("{value:.0}°C"))
+                .unwrap_or_else(|| "-".to_owned()),
+            gpu.load_pct
+                .map(|value| format!("{value}%"))
+                .unwrap_or_else(|| "-".to_owned())
+        );
+        for (store, position) in self.locations.borrow().values() {
+            let Some(object) = store.item(*position) else {
+                continue;
+            };
+            let Some(mut row) = row_from_object(&object) else {
+                continue;
+            };
+            if row.name != device_name {
+                continue;
+            }
+            row.subtitle = format!("{badge} · {}", strip_badge(&row.subtitle));
+            store.splice(*position, 1, &[glib::BoxedAnyObject::new(row)]);
+        }
     }
 
     pub fn selected_row(&self) -> Option<RowData> {
@@ -227,4 +277,14 @@ fn restore_row(row: &gtk::TreeListRow, saved: &HashSet<String>) {
             restore_row(&child, saved);
         }
     }
+}
+
+/// 去掉实时徽标前缀，保留原始 subtitle。
+fn strip_badge(subtitle: &str) -> &str {
+    if let Some(rest) = subtitle.strip_prefix('[') {
+        if let Some(end) = rest.find("] · ") {
+            return &rest[end + 4..];
+        }
+    }
+    subtitle
 }
