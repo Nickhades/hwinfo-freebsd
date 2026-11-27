@@ -17,7 +17,7 @@ pub use nvme::{NvmeControllerInfo, NvmeCriticalWarning, NvmeDevice, NvmeSmart};
 pub use pci::{PciBar, PciInfo, PciLink};
 pub use sensor::{SensorKind, SensorReading};
 pub use smbios::{SmbiosBios, SmbiosBoard, SmbiosInfo, SmbiosMemory, SmbiosSystem};
-pub use storage::{StorageDevice, StorageSmart};
+pub use storage::{StorageDevice, StoragePartition, StorageSmart};
 pub use usb::UsbDevice;
 
 use serde::{Deserialize, Serialize};

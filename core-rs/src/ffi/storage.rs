@@ -76,3 +76,61 @@ pub(crate) fn enumerate() -> Result<Vec<String>, Error> {
     }
     Ok(names)
 }
+
+/// GEOM provider（分区/标签）数组 RAII。
+struct ProviderArray {
+    items: *mut bindings::hwinfo_storage_provider_t,
+    count: usize,
+}
+
+impl ProviderArray {
+    fn enumerate() -> Result<Self, Error> {
+        let mut items: *mut bindings::hwinfo_storage_provider_t = std::ptr::null_mut();
+        let mut count: usize = 0;
+        let mut detail = zero_detail();
+        let rc = unsafe {
+            bindings::hwinfo_storage_enumerate_providers(&mut items, &mut count, &mut detail)
+        };
+        unsafe { check(rc, &detail)? };
+        Ok(Self { items, count })
+    }
+}
+
+impl Drop for ProviderArray {
+    fn drop(&mut self) {
+        // SAFETY: 唯一释放点。
+        unsafe { bindings::hwinfo_storage_providers_free(self.items, self.count) };
+    }
+}
+
+fn c_array_name<const N: usize>(array: &[std::os::raw::c_char; N]) -> Option<String> {
+    if array[0] == 0 {
+        return None;
+    }
+    let text = unsafe { std::ffi::CStr::from_ptr(array.as_ptr()) }
+        .to_string_lossy()
+        .trim()
+        .to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
+/// 枚举 GEOM providers（磁盘/分区/标签）。
+pub(crate) fn providers() -> Result<Vec<crate::model::StoragePartition>, Error> {
+    let array = ProviderArray::enumerate()?;
+    if array.items.is_null() || array.count == 0 {
+        return Ok(Vec::new());
+    }
+    let slice = unsafe { std::slice::from_raw_parts(array.items, array.count) };
+    Ok(slice
+        .iter()
+        .map(|raw| crate::model::StoragePartition {
+            name: c_array_name(&raw.name).unwrap_or_default(),
+            parent: c_array_name(&raw.parent),
+            class_name: c_array_name(&raw.class_name).unwrap_or_else(|| "UNKNOWN".to_owned()),
+            size_bytes: raw.size_bytes,
+            sectorsize: raw.sectorsize,
+            is_partition: raw.is_partition != 0,
+            label: None,
+        })
+        .collect())
+}

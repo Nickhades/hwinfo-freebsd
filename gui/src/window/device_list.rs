@@ -1,4 +1,6 @@
-//! 设备列表：GTK4 `ColumnView`（虚拟化，300+ 节点不卡顿）。
+//! 左侧设备列表：GTK4 `ColumnView`（虚拟化，300+ 节点不卡顿）+ 行数据构建。
+//!
+//! 行顺序：设备树 → USB 设备 → 存储磁盘；`RowKind` 决定右侧详情用哪个 widget。
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -6,10 +8,13 @@ use gtk4 as gtk;
 
 use core_rs::model::HardwareModel;
 
+use crate::widgets::detail_common::format_bytes;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowKind {
     Device,
     Usb,
+    Storage,
 }
 
 /// ColumnView 中一行对应的数据（BoxedAnyObject 包装，无需 GObject 子类）。
@@ -50,6 +55,12 @@ impl RowsView {
 
     pub fn populate(&self, model: &HardwareModel) {
         self.store.remove_all();
+        self.populate_devices(model);
+        self.populate_usb(model);
+        self.populate_storage(model);
+    }
+
+    fn populate_devices(&self, model: &HardwareModel) {
         for (index, device) in model.devices.iter().enumerate() {
             let row = RowData {
                 kind: RowKind::Device,
@@ -68,6 +79,9 @@ impl RowsView {
             };
             self.store.append(&glib::BoxedAnyObject::new(row));
         }
+    }
+
+    fn populate_usb(&self, model: &HardwareModel) {
         for (index, usb) in model.usb_devices.iter().enumerate() {
             let row = RowData {
                 kind: RowKind::Usb,
@@ -79,6 +93,28 @@ impl RowsView {
                     usb.vendor_product(),
                     usb.speed_name(),
                     usb.bus
+                ),
+            };
+            self.store.append(&glib::BoxedAnyObject::new(row));
+        }
+    }
+
+    /// 存储磁盘行：容量 · 驱动 · 分区数（例 `476.9 GiB · nda · 3 分区`）。
+    fn populate_storage(&self, model: &HardwareModel) {
+        for (index, disk) in model.storage.iter().enumerate() {
+            let size = disk
+                .size_bytes
+                .map(format_bytes)
+                .unwrap_or_else(|| "-".to_owned());
+            let row = RowData {
+                kind: RowKind::Storage,
+                index,
+                name: disk.name.clone(),
+                class: "storage".to_owned(),
+                subtitle: format!(
+                    "{size} · {} · {} 分区",
+                    disk.driver.as_deref().unwrap_or("-"),
+                    disk.partitions.len()
                 ),
             };
             self.store.append(&glib::BoxedAnyObject::new(row));

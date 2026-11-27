@@ -73,6 +73,8 @@ columnview row:selected, listview row:selected { background-color: alpha(@accent
 .sensor-card { background-color: alpha(@accent, 0.06); border-radius: 10px; }
 .title { font-weight: bold; font-size: 16px; }
 .subtitle { color: @fg-dim; font-size: 12px; }
+.muted { color: @fg-dim; }
+.partition-row { padding: 1px 0; }
 .field-name { color: @fg-dim; font-size: 12px; }
 .field-value { font-size: 13px; }
 .section-title { font-weight: bold; margin-top: 10px; color: @accent; }

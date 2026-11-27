@@ -30,6 +30,33 @@ fn storage_is_discovered_and_smart_degrades() {
         "应发现 NVMe 磁盘 nda0: {:?}",
         model.storage.iter().map(|d| &d.name).collect::<Vec<_>>()
     );
+    // GEOM 拓扑：磁盘容量 + 分区（非 root 也可读）
+    let nda0 = model
+        .storage
+        .iter()
+        .find(|disk| disk.name == "nda0")
+        .unwrap();
+    assert_eq!(nda0.size_bytes, Some(512110190592), "nda0 GEOM 容量不一致");
+    assert!(
+        nda0.partitions.len() >= 3,
+        "nda0 应至少有 3 个分区: {:?}",
+        nda0.partitions
+    );
+    assert!(
+        nda0.partitions.iter().any(|part| part.name == "nda0p1"),
+        "缺少 nda0p1"
+    );
+    for partition in &nda0.partitions {
+        assert!(partition.size_bytes > 0, "分区大小异常: {partition:?}");
+        assert_eq!(partition.parent.as_deref(), Some("nda0"));
+    }
+    assert!(
+        nda0.partitions
+            .iter()
+            .any(|part| part.label.as_deref() == Some("gpt/efiboot0")),
+        "nda0p1 应带 gpt/efiboot0 标签: {:?}",
+        nda0.partitions
+    );
 
     let probe = collector::storage::read_smart("nda0");
     if is_root() {

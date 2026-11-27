@@ -237,6 +237,26 @@ fn print_storage(model: &HardwareModel) {
                 disk.smart_note.as_deref().unwrap_or("-")
             ),
         }
+        if let Some(size) = disk.size_bytes {
+            println!(
+                "        容量 {}（{} 个分区）",
+                format_bytes(size),
+                disk.partitions.len()
+            );
+        }
+        for partition in &disk.partitions {
+            println!(
+                "        └ {:<10} {:>9} {}{}",
+                partition.name,
+                format_bytes(partition.size_bytes),
+                partition.class_name,
+                partition
+                    .label
+                    .as_deref()
+                    .map(|label| format!(" · {label}"))
+                    .unwrap_or_default(),
+            );
+        }
     }
 }
 

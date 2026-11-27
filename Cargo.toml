@@ -6,3 +6,10 @@
 resolver = "2"
 members = ["core-sys", "core-rs", "cli", "gui"]
 default-members = ["core-sys", "core-rs", "cli"]
+
+# Release：LTO + strip 收敛二进制体积（不启用 panic=abort，保留 FFI panic 隔离）
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

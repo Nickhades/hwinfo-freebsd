@@ -1,51 +1,98 @@
 # FreeBSD HWINFO System
 
-在 **FreeBSD 15.2** 上原生采集硬件信息：设备树全节点 + 传感器 + SMBIOS + NVMe SMART 等，
-输出结构化硬件属性矩阵；**C 核心碰硬件 + Rust 安全封装**，提供 CLI 与 GTK4 GUI（浅/暗双主题）。
+在 **FreeBSD 15.2** 上原生采集硬件信息：设备树全节点、PCI/USB 类名、传感器、网络、NVMe SMART、
+SMBIOS、GEOM 存储拓扑/分区，输出结构化硬件属性矩阵。**C 核心碰硬件 + Rust 安全封装**，
+CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 
-## 当前状态
+![GUI 浅色](docs/screenshots/gui-light.png)
+![GUI 暗色](docs/screenshots/gui-dark.png)
 
-**W1 + M2 + M3 + M5 + M6 + M7 已完成**：FFI 契约（ABI v1：设备树 + 传感器/网络/PCI/NVMe/SMBIOS/USB/存储）、
-`core-sys`、`core-c`（树 / 传感器 / 网络 / PCI / NVMe / SMBIOS / USB / CAM SMART）、`core-rs` 安全封装、
-CLI（text/json，SMBIOS 置顶 + STORAGE/USB + `== DEEP ==`）、GTK4 GUI（ColumnView 虚拟化 +
-按需深度加载 + 浅/暗双主题 + SVG 图标 + 刷新），25 项测试全绿。
-剩余：真机 ATA SMART 验证（本机只有 NVMe）、GEOM 拓扑、GUI 细节控件。
+## 特性
 
-GUI 截图：[浅色](docs/screenshots/gui-light.png) / [暗色](docs/screenshots/gui-dark.png)。
-
-## 文档
-
-| 文档 | 说明 |
-| :--- | :--- |
-| [项目清单.txt](项目清单.txt) | **规格书 / 唯一事实来源（SSOT）** |
-| [AGENTS.md](AGENTS.md) | 开发执行清单 + 本机环境事实与已证实的坑 |
-| [目录结构.png](目录结构.png) | 目录结构图 |
+- **设备树**：libdevinfo 全树（本机约 340 设备）+ PCI/USB/CPU 分类；PCI Class Code 映射为
+  人类可读名称（Host bridge / VGA compatible controller / NVM Express controller …）。
+- **传感器**：`sysctl` 全树枚举（cpu/amdtemp/acpi_thermal），GUI 半环温度仪表 2s 实时刷新。
+- **网络**：`getifaddrs` 接口、地址、MAC、MTU、统计。
+- **NVMe**：Identify Controller/Namespace + SMART 健康页（root）。
+- **SMBIOS**：非 root 读 kenv 摘要；root 读 `/dev/mem` 全表（Type 0/1/2/17，DDR5 容量/频率）。
+- **USB**：libusb20 枚举（VID/PID/class/speed/字符串）+ 与设备树节点四元交叉匹配（root）。
+- **存储**：`kern.disks` 发现磁盘 + GEOM provider 拓扑（磁盘/分区/标签）+ ATA/SAT SMART（root）。
+- **降级可视化**：`depth`/`depth_note` 全链路；非 root 状态栏显示“受限模式（缺失 N 项）”，
+  详情顶部黄色告警、点击状态栏 Popover 提示如何用 `sudo` 获取完整深度信息。
+- **GUI**：`ColumnView` 虚拟化 340+ 设备、点击设备才后台激活深度采集、浅/暗 CSS 变量主题、
+  SVG 图标、刷新按钮、5s 热插拔侦测自动重采。
+- **合规**：不链接任何 GPL 组件（libdevinfo/libgeom/libcam/libusb20/GTK4 均为 BSD/LGPL 允许范围）；
+  FFI 契约 ABI v1 只尾部追加。
 
 ## 构建
 
-依赖：FreeBSD 15.2、clang、pkgconf、Rust（rustup）；GUI 阶段另需 GTK4；bindgen 需要 libclang。
+依赖：FreeBSD 15.2、clang、pkgconf、Rust（rustup）、GTK4（GUI），bindgen 需要 libclang。
 
 ```sh
-# 本机 libclang 位于 /usr/local/llvm19/lib，已通过 .cargo/config.toml 注入 LIBCLANG_PATH
-cargo build                          # 默认成员：core-sys/core-rs/cli（GUI 需显式构建）
-cargo test --workspace
-cargo run -p cli -- --stats          # 分类统计
-cargo run -p cli -- --format json    # 完整 JSON（devices + sensors + networks + usb_devices + storage）
-
-# GTK4 GUI（需要 gtk4 开发包；本机 4.22.5）
-cargo build -p gui
-cargo run -p gui                     # 浅色启动
-HWINFO_THEME=dark cargo run -p gui   # 暗色启动
+# libclang 路径已在 .cargo/config.toml 注入（本机 /usr/local/llvm19/lib）
+cargo build --release -p cli -p gui
 ```
 
-GUI 交互：左侧设备树（`ColumnView` 虚拟化），点击 PCI 设备才在后台按需读取配置空间/NVMe SMART
-（非 root 显示黄色降级提示条）；右侧总览含半环温度仪表卡（2s 实时刷新）、SMBIOS/传感器/网络/统计；
-状态栏显示“全量模式”或“受限模式（缺失 N 项）”，点击提示如何用 `sudo` 获取完整深度；
-右上“系统”回到总览；刷新按钮重新采集；5s 热插拔侦测（设备数变化自动重采）。
+实测产物（LTO + strip，动态链接）：
+`target/release/hwinfo` **≈ 846 KB**，`target/release/hwinfo-gui` **≈ 599 KB**。
 
-## 许可证与合规
+## 运行
 
-- 本项目：BSD 2-Clause，见 [LICENSE](LICENSE)。
-- 链接依赖禁止 GPL：不得链接 `libpci`（pciutils, GPL-2.0-or-later）、`dmidecode`（GPL）、
-  上游 `libusb-1.0`（LGPL）；PCI 配置空间走 `/dev/pci` ioctl，USB 走 FreeBSD base `-lusb`（BSD-2-Clause）。
-- 第三方依赖许可矩阵见规格书 §10。
+```sh
+./target/release/hwinfo --stats               # 分类统计
+./target/release/hwinfo --limit 10            # 文本设备树 + 传感器/网络/存储/USB
+./target/release/hwinfo --format json         # 完整 JSON（devices/sensors/networks/usb_devices/storage）
+sudo ./target/release/hwinfo --format json    # 深度信息（PCI/NVMe/SMBIOS 全表/USB/SMART）
+
+./target/release/hwinfo-gui                   # 浅色启动
+HWINFO_THEME=dark ./target/release/hwinfo-gui # 暗色启动
+sudo ./target/release/hwinfo-gui              # “全量模式”（需 X 权限，建议 XAUTHORITY 加持）
+```
+
+GUI 交互：左侧设备/存储/USB 列表，点击 PCI 设备后按需加载深度信息；右侧“系统”总览含 SMBIOS、
+温度仪表卡、网络与统计；状态栏显示全量/受限模式，点击查看 `sudo` 提示；刷新按钮与 5s 热插拔侦测。
+
+## 测试
+
+```sh
+cargo test --workspace                        # 非 root 25 项
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+
+# root 分支（PCI/NVMe/SMBIOS/USB/m7）
+cargo test -p core-rs --test m3_smoke --no-run
+sudo $(ls -t target/debug/build/core-rs/*/out/m3_smoke-* | head -1) --nocapture --test-threads=1
+```
+
+## 已知限制
+
+- **CAM SMART 未在真实 SATA 硬件跑通**：开发/测试机只有 NVMe（`nda0`），且该环境对 root 也拒绝
+  `/dev/pass0`（EPERM）；代码路径（libcam → ATA SMART → SAT 回退）、属性解析、错误降级均已实现，
+  非 root/不支持路径有测试覆盖。**欢迎有 SATA 盘的用户补测**（`storage::read_smart("ada0")`）。
+- **USB 枚举/SMART/深度信息需要 root**；非 root 时 USB 列表为空、PCI 配置空间等降级为提示。
+- USB 与设备树节点的四元匹配是 best-effort（VID/PID + bus/devaddr），匹配不上保留基础属性。
+- NVMe SMART 与 SMBIOS 全表需要 root；非 root 仅 kenv 摘要。
+- GUI 依赖 GTK4；CLI 不依赖图形库，始终可用。
+- GEOM 分区类型展示到 GEOM 类（DISK/PART/LABEL）与 label，不识别文件系统类型。
+
+## 文档与结构
+
+| 文档 | 说明 |
+| :--- | :--- |
+| [项目清单.txt](项目清单.txt) | **规格书 / 唯一事实来源（SSOT）**：FFI 契约、目录、里程碑 |
+| [AGENTS.md](AGENTS.md) | 执行清单 + 本机实测环境事实与坑（含 root/权限/厂商库补丁） |
+| [docs/screenshots/](docs/screenshots/) | GUI 浅色/暗色截图 |
+
+```text
+core-c/   C 核心：devinfo 树、PCI、NVMe、SMBIOS、USB、传感器、网络、存储（CAM/GEOM）
+core-sys/ build.rs（cc + bindgen）+ 绑定
+core-rs/  安全封装（Device/RAII/Drop）、serde 模型、采集器
+cli/      文本/JSON CLI
+gui/      GTK4 前端（ColumnView + 按需详情 + 双主题）
+```
+
+## 许可证
+
+本项目：BSD 2-Clause，见 [LICENSE](LICENSE)。
+第三方：`smbios-parser`（Apache-2.0，vendored，含 1 处本地 UB 补丁说明）；其余为 FreeBSD base
+`libdevinfo`/`libgeom`/`libcam`/`libusb20` 与 GTK4，许可矩阵见 SSOT §10。**不链接 GPL 组件**。

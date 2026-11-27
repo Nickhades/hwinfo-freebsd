@@ -23,12 +23,32 @@ pub struct StorageSmart {
     pub wear_leveling: Option<u32>,
 }
 
-/// 磁盘（名字来自 devinfo，不硬编码 /dev/passX）。
+/// GEOM provider / 分区（来自 libgeom，非 root 可用）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoragePartition {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    /// GEOM 类：DISK / PART / LABEL。
+    pub class_name: String,
+    pub size_bytes: u64,
+    pub sectorsize: u32,
+    pub is_partition: bool,
+    /// 挂在本分区下的 LABEL 名（如 gpt/efiboot0）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+/// 磁盘（名字来自 kern.disks，不硬编码 /dev/passX）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StorageDevice {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub driver: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub partitions: Vec<StoragePartition>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub smart: Option<StorageSmart>,
     /// SMART 不可用原因（降级说明，不影响设备展示）。

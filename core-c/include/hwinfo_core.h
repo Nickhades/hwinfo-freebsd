@@ -417,6 +417,24 @@ typedef struct {
     uint32_t wear_leveling;        /* 属性 233/241/177 raw（按顺序取第一个） */
 } hwinfo_storage_smart_t;
 
+/* GEOM provider（磁盘/分区/标签；来自 libgeom，非 root 可用）。 */
+typedef struct {
+    char     name[32];       /* provider 名，如 nda0 / nda0p1 / da0s1 */
+    char     parent[32];     /* 父 provider；空串表示无父级 */
+    char     class_name[16]; /* GEOM 类：DISK / PART / LABEL … */
+    uint64_t size_bytes;
+    uint32_t sectorsize;
+    uint8_t  is_partition;   /* 1 = 非 DISK 类（分区/标签） */
+    uint8_t  _reserved[3];
+} hwinfo_storage_provider_t;
+
+/* 枚举 GEOM providers（libgeom geom_gettree；非 root 可用）。 */
+hwinfo_error_t hwinfo_storage_enumerate_providers(
+    hwinfo_storage_provider_t **out_items, size_t *out_count,
+    hwinfo_error_detail_t *err);
+void hwinfo_storage_providers_free(hwinfo_storage_provider_t *items,
+                                   size_t count);
+
 /* 磁盘列表项（名字来自 kern.disks，动态发现）。 */
 typedef struct {
     char name[32];

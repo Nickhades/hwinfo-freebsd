@@ -14,6 +14,10 @@ FreeBSD 15.2 原生硬件信息采集：C 核心碰硬件 → `hwinfo_core.h` �
 2. **不硬编码**：发现层全部动态探测（libdevinfo / sysctl / ioctl）；分类映射表只做解释层。
 3. **FFI 是唯一信任边界**：`hwinfo_device_t` 不透明；ABI 只尾部追加；`unsafe` 只在 `core-rs/src/util/str.rs`、`tree/`、`ffi/` 边界；对外只暴露 safe 函数。
 
+**架构定论（M7，不再讨论）**：C 只负责“取数据”（数组/扁平结构跨 FFI），Rust 负责“组装与解释”。
+因此 USB 四元匹配（VID/PID + bus/devaddr）**保留在 Rust model 层**，不引入 C 侧 `void *usb_ext`
+（避免 clone/free 递归释放与生命周期扩散）。
+
 ## 2. 并发顺序（死规则）
 
 ```text
@@ -77,7 +81,7 @@ Cargo.toml                          # workspace: members = ["core-sys","core-rs"
 .cargo/config.toml                  # LIBCLANG_PATH=/usr/local/llvm19/lib
 .gitignore / LICENSE(BSD-2-Clause) / README.md
 core-c/include/hwinfo_core.h        # ABI v1 定稿（设备树 + 传感器/网络数组 API）
-core-c/include/internal/{hwinfo_common,hwinfo_tree,hwinfo_sensors,hwinfo_net,hwinfo_pci,hwinfo_nvme,hwinfo_smbios}.h
+core-c/include/internal/{hwinfo_common,hwinfo_tree,hwinfo_sensors,hwinfo_net,hwinfo_pci,hwinfo_nvme,hwinfo_smbios,hwinfo_storage}.h
 core-c/src/common/{abi,error,str}.c
 core-c/src/tree/{walk,device,classify,classify_pci,classify_cpu,classify_usb}.c
 core-c/src/sensors/{scan,temp,fan,volt,describe}.c
@@ -86,7 +90,7 @@ core-c/src/pci/{class_table,class_lookup,config_space,dispatch}.c
 core-c/src/nvme/{passthrough,identify_ctrl,identify_ns,smart,node_match}.c
 core-c/src/usb/{enumerate,descriptor}.c
 core-c/src/smbios/{entry,kenv,parse,type0_bios,type1_system,type2_board,type17_memory}.c
-core-c/src/storage/{enumerate,cam_smart}.c
+core-c/src/storage/{enumerate,cam_smart,geom_topology}.c
 core-c/vendor/smbios-parser/                    # Apache-2.0，独立编译不套 -Werror
 core-sys/{Cargo.toml,build.rs,src/lib.rs}       # cc + bindgen
 core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme,smbios,usb,storage}.rs,
@@ -95,9 +99,10 @@ core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme,smbios,
              collector/{mod,sensors,net,smbios,usb,storage}.rs}
 core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke,m7_smoke}.rs
 cli/src/{main.rs, output/{mod,text}.rs}
-gui/src/{main,app}.rs, window/{mod,tree_view,detail_panel}.rs,
+gui/src/{main,app}.rs, window/{mod,detail_panel,device_list,status_bar,state,header,timers}.rs,
              theme/{mod,light,dark}.rs, icon/mod.rs,
-             widgets/{mod,smart_bar,sensor_card}.rs}
+             widgets/{mod,smart_bar,sensor_card,detail_common,detail_device,
+                      detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
 docs/screenshots/{gui-light,gui-dark}.png
 # build.rs 实测 link 行：-l static=hwinfo_core -l devinfo -l geom -l usb
@@ -221,12 +226,18 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   （`dd if=/dev/pass0` 同样 EPERM，疑似环境/Capsicum 限制），因此 **SMART 属性解析未在真机
   ATA 盘上验证**；root 下 `read_smart("nda0")` 返回 UNSUPPORTED/PERM，m7 仅断言“错误码明确 + 不崩溃”。
   Rust 侧 `storage::read_smart(name)` 可单独调用，供有 SATA 盘的环境补测。
+- **GEOM 拓扑**：`storage/geom_topology.c` 用 libgeom `geom_gettree()`（BSD-3-Clause）枚举 providers：
+  从 `gmesh.lg_class → lg_geom → lg_provider` 取 name/mediasize/sectorsize/GEOM 类，父子关系取
+  provider 所属 geom 的 consumer → parent provider。非 root 可读（内核 XML）。
+  实测：`nda0` 512110190592B + `nda0p1` 260MiB(label `gpt/efiboot0`)/`nda0p2` 30GiB/`nda0p3` 447GiB；
+  `da0` 115.5GiB + `da0s1`/`da0s2`(label `msdosfs/VTOYEFI`)。Rust 侧
+  `StorageDevice { size_bytes, partitions: Vec<StoragePartition{parent,class_name,label,…}> }`，
+  CLI 树状输出；m7 断言容量、≥3 分区、parent、label。
 - **USB 交叉匹配**：没有按建议改 C 侧 `void *usb_ext`，而是在 **model 层**实现
   （`collector/usb.rs::match_to_devices`）：解析 devinfo 的 `pnpinfo` 的
   `vendor=0x… product=0x…` 与 `location` 的 `bus=/devaddr=`，优先四元全匹配，否则 VID/PID 唯一回退；
-  匹配结果写进 `DeviceInfo.usb`（可选），无匹配保持 `None`。理由：避免改动 FFI 结构体生命周期/
-  clone/free 语义，C 侧数组已跨 FFI，匹配属解释层；若后续需要 C 侧 `hwinfo_device_get_usb_info()`
-  可再迁移（AGENTS §9 留项）。
+  匹配结果写进 `DeviceInfo.usb`（可选），无匹配保持 `None`。**架构定论**：C 只取数据、Rust 组装解释；不改 C 侧 `usb_ext`，避免克隆/释放递归与生命周期扩散。
+  该决策已固化在 §1，不再讨论迁移。
   实测 root：342 设备中 USB 节点匹配 **6 个**（如 uhub3 ↔ 0bda:5411 USB2.1 Hub，VERIFY pnpinfo
   VID/PID 一致）；非 root 无枚举 → 不匹配。
 - **GUI 收尾**：`widgets/sensor_card.rs`（DrawingArea + cairo 半环温度仪表，0°–180°，
@@ -234,7 +245,8 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   仅更新数值不重采）；状态栏“全量模式/受限模式（缺失 N 项）”+ GestureClick Popover 教 sudo；
   5s `DeviceTree::walk` 计数做热插拔自动刷新。实测：8 核满载 2s 内 46.5→74.0°C 且变橙；
   root 状态栏“全量模式 · 343 设备 · 18 传感器 · 4 网络接口 · 10 USB · LENOVO 83EG”。
-  已知债：`gui/src/window/mod.rs`(406 行)、`detail_panel.rs`(388 行) 超 250 行规范，待拆模块。
+  GUI 文件规模已达标：window/ ≤201 行、widgets/ ≤193 行；存储详情含 GEOM 分区/标签列表，
+  SMART 缺失时用灰色 `.muted` 文案（不弹错误窗）。
 - **测试**：`m7_smoke` 2 项（`kern.disks` + SMART 降级；USB 节点交叉匹配）；root 侧 2/2，
   非 root 全仓 25 项全绿；fmt/clippy（全 workspace 含 gui）通过；C 侧 cam_smart/enumerate 已跑 ASan/UBSan。
 
@@ -265,6 +277,6 @@ C1 `-lusb20`→`-lusb`；C2 删 libpci 改 `/dev/pci` ioctl；C3 GTK4 LGPL-2.1+ 
 4. **M7 已完成**（CAM SMART + USB 交叉匹配，见 §7）。剩余待补：
    - **真机 ATA SMART 验证**（需 SATA/SAS 盘；本机只有 NVMe）。root 下 `/dev/pass0` 本会话 EPERM，
      也需在正常环境复查。
-   - 可选：把 USB 匹配迁移到 C 侧 `hwinfo_device_get_usb_info()`（当前为 model 层匹配）。
-   - GUI 两个文件超 250 行（`window/mod.rs` 406、`detail_panel.rs` 388），待拆分。
-   - `storage/geom_topology.c`（GEOM 拓扑）尚未实现，目前仅磁盘名 + SMART。
+   - ~~USB 匹配迁 C 侧~~ **架构定论：不迁**（见 §1：C 取数据，Rust 组装解释）。
+   - ~~GUI 大文件拆分 / GEOM 分区展示 / `geom_topology.c`~~ **已完成**（见 §7：window/ 拆为
+     device_list/status_bar/state/header/timers；widgets/ 拆为 detail_*；GEOM provider 拓扑 + 分区入 GUI）。
