@@ -11,6 +11,7 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 ![GUI 概览（浅色）](docs/screenshots/gui-light.png)
 ![GUI 传感器（Sparkline）](docs/screenshots/gui-sensors.png)
 ![GUI 设备拓扑](docs/screenshots/gui-devices.png)
+![GUI 设备拓扑（展开 CPU 核心）](docs/screenshots/gui-devices-expanded.png)
 ![GUI 存储健康](docs/screenshots/gui-storage.png)
 
 ## 特性
@@ -25,9 +26,11 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **存储**：`kern.disks` 发现磁盘 + GEOM provider 拓扑（磁盘/分区/标签）+ ATA/SAT SMART（root）。
 - **降级可视化**：`depth`/`depth_note` 全链路；非 root 状态栏显示“受限模式（缺失 N 项）”，
   详情顶部黄色告警、点击状态栏 Popover 提示如何用 `sudo` 获取完整深度信息。
-- **GUI（v2 仪表盘）**：顶部 Tab（概览 / 传感器 / 设备 / 存储）+ 状态色大数值卡；
-  传感器页每行带 60s 实时 Sparkline；存储页 SMART 进度条/分区健康；设备页虚拟化列表 +
-  分类 emoji 徽标、默认隐藏 unknown 内部节点、右键“复制名称/复制 JSON”；浅/暗双主题。
+- **GUI（v2 仪表盘）**：顶部 Tab（概览 / 传感器 / 设备 / 存储）+ 状态色大数值卡 +
+  右侧“组成分布”环形图；传感器 Sparkline 按温度状态变色并带渐变填充；设备页 CPU 16 核
+  默认聚合为一行（双击展开）、右侧列去重显示 ACPI、分类 emoji 徽标、默认隐藏 unknown、
+  右键复制名称/JSON；存储页把 NVMe 磨损/温度**内联**到 ndaX 卡片（自动读取，root）；
+  浅/暗双主题。
 - **合规**：不链接任何 GPL 组件（libdevinfo/libgeom/libcam/libusb20/GTK4 均为 BSD/LGPL 允许范围）；
   FFI 契约 ABI v1 只尾部追加。
 
@@ -56,9 +59,10 @@ HWINFO_THEME=dark ./target/release/hwinfo-gui # 暗色启动
 sudo ./target/release/hwinfo-gui              # “全量模式”（需 X 权限，建议 XAUTHORITY 加持）
 ```
 
-GUI 交互：顶部 Tab 切换概览/传感器/设备/存储；设备页点击 PCI 设备才按需加载深度信息；
-传感器页 1s 刷新并绘制 60s Sparkline；设备页支持右键复制名称/JSON、过滤内部节点；
-状态栏显示全量/受限模式，点击查看 `sudo` 提示；刷新按钮与 5s 热插拔侦测。
+GUI 交互：顶部 Tab 切换概览/传感器/设备/存储；设备页双击“CPU 核心（16 核）”聚合行或
+工具栏“CPU 核心”开关展开 16 个逻辑核；点击 PCI 设备才按需加载深度信息；
+传感器页 1s 刷新并绘制 60s 状态色 Sparkline；设备页右键复制名称/JSON、过滤内部节点；
+存储页自动读取 NVMe SMART 并内联到 ndaX；状态栏显示全量/受限模式，点击查看 `sudo` 提示。
 
 ## 打包与 CI
 

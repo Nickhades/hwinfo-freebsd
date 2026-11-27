@@ -7,7 +7,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use core_rs::model::{DeviceInfo, StorageDevice, UsbDevice};
+use core_rs::model::{DeviceClass, DeviceInfo, StorageDevice, UsbDevice};
 
 use crate::widgets::detail_common::format_bytes;
 
@@ -16,6 +16,7 @@ pub enum RowKind {
     Device,
     Usb,
     Storage,
+    CpuGroup,
 }
 
 /// ColumnView 中一行对应的数据（BoxedAnyObject 包装，无需 GObject 子类）。
@@ -48,12 +49,16 @@ pub fn device_row(index: usize, device: &DeviceInfo) -> RowData {
             .clone()
             .unwrap_or_else(|| "(未命名设备)".to_owned()),
         class: device.class.as_str().to_owned(),
-        subtitle: device
-            .desc
-            .clone()
-            .or_else(|| device.location.clone())
-            .or_else(|| device.driver.clone())
-            .unwrap_or_else(|| "-".to_owned()),
+        subtitle: if device.class == DeviceClass::Cpu {
+            "ACPI".to_owned()
+        } else {
+            device
+                .desc
+                .clone()
+                .or_else(|| device.location.clone())
+                .or_else(|| device.driver.clone())
+                .unwrap_or_else(|| "-".to_owned())
+        },
         icon: icon_for(
             device.class.as_str(),
             device.name.as_deref().unwrap_or_default(),

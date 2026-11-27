@@ -17,6 +17,7 @@ pub struct Tabs {
     pub rows: RowsView,
     pub detail: gtk::Box,
     pub show_all: gtk::Switch,
+    pub cpu_cores: gtk::Switch,
 }
 
 pub fn build() -> Tabs {
@@ -72,6 +73,15 @@ pub fn build() -> Tabs {
     toolbar.append(&spacer);
     toolbar.append(&show_label);
     toolbar.append(&show_all);
+    let cpu_label = gtk::Label::new(Some("CPU 核心"));
+    cpu_label.add_css_class("subtitle");
+    let cpu_cores = gtk::Switch::new();
+    cpu_cores.set_valign(gtk::Align::Center);
+    cpu_cores.set_tooltip_text(Some(
+        "展开 16 个 cpuN 节点；默认折叠为一行聚合视图（双击聚合行也可切换）",
+    ));
+    toolbar.append(&cpu_label);
+    toolbar.append(&cpu_cores);
 
     let devices = gtk::Box::new(gtk::Orientation::Vertical, 0);
     devices.append(&toolbar);
@@ -90,6 +100,7 @@ pub fn build() -> Tabs {
         rows,
         detail,
         show_all,
+        cpu_cores,
     }
 }
 

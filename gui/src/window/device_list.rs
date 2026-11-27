@@ -18,6 +18,7 @@ pub struct RowsView {
     pub selection: gtk::SingleSelection,
     pub view: gtk::ColumnView,
     show_all: Cell<bool>,
+    show_cpu_cores: Cell<bool>,
 }
 
 impl RowsView {
@@ -38,12 +39,40 @@ impl RowsView {
             selection,
             view,
             show_all: Cell::new(false),
+            show_cpu_cores: Cell::new(false),
         }
     }
 
     pub fn populate(&self, model: &HardwareModel) {
         self.store.remove_all();
+        let cpus: Vec<(usize, &core_rs::model::DeviceInfo)> = model
+            .devices
+            .iter()
+            .enumerate()
+            .filter(|(_, device)| device.class == DeviceClass::Cpu)
+            .collect();
+        let grouped = cpus.len() > 1;
+        if grouped {
+            let cpu_refs: Vec<&core_rs::model::DeviceInfo> =
+                cpus.iter().map(|(_, device)| *device).collect();
+            self.store
+                .append(&glib::BoxedAnyObject::new(super::cpu_group::group_row(
+                    &cpu_refs,
+                    self.show_cpu_cores.get(),
+                )));
+            if self.show_cpu_cores.get() {
+                for (index, device) in &cpus {
+                    self.store
+                        .append(&glib::BoxedAnyObject::new(super::device_rows::device_row(
+                            *index, device,
+                        )));
+                }
+            }
+        }
         for (index, device) in model.devices.iter().enumerate() {
+            if grouped && device.class == DeviceClass::Cpu {
+                continue;
+            }
             if !self.show_all.get() && device.class == DeviceClass::Unknown {
                 continue;
             }
@@ -69,6 +98,15 @@ impl RowsView {
     /// 显示/隐藏 unknown 内部设备（恢复时由调用方重新 populate）。
     pub fn set_show_all(&self, show_all: bool) {
         self.show_all.set(show_all);
+    }
+
+    /// 是否展开 CPU 聚合行。
+    pub fn show_cpu_cores(&self) -> bool {
+        self.show_cpu_cores.get()
+    }
+
+    pub fn set_show_cpu_cores(&self, show: bool) {
+        self.show_cpu_cores.set(show);
     }
 
     pub fn selected_row(&self) -> Option<RowData> {

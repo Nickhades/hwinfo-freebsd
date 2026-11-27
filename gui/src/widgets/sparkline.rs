@@ -1,15 +1,17 @@
 //! 实时小折线图：`DrawingArea` + cairo 绘制最近 N 个采样点。
 //!
-//! 用于传感器页面（最近 60 秒温度/转速波动）。数据由主窗口 1s 定时器
-//! 通过 `push()` 入队；绘制自动按 min/max 缩放，无数据时画基线。
+//! 温度曲线颜色跟随当前读数（绿/黄/红），下方使用同色半透明渐变填充；
+//! 非温度传感器使用主题 accent 色。数据由主窗口 1s 定时器通过 `push()` 入队。
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use gtk::cairo::{Context, LineCap};
+use gtk::cairo::{Context, LineCap, LinearGradient};
 use gtk::prelude::*;
 use gtk4 as gtk;
+
+use core_rs::model::SensorKind;
 
 type Rgba = (f64, f64, f64, f64);
 
@@ -21,7 +23,7 @@ pub struct Sparkline {
 }
 
 impl Sparkline {
-    pub fn new(width: i32, height: i32, capacity: usize, initial: f64) -> Self {
+    pub fn new(width: i32, height: i32, capacity: usize, initial: f64, kind: SensorKind) -> Self {
         let area = gtk::DrawingArea::builder()
             .content_width(width)
             .content_height(height)
@@ -31,7 +33,7 @@ impl Sparkline {
         let draw_history = history.clone();
         area.set_draw_func(move |area, cr, w, h| {
             let history = draw_history.borrow();
-            draw(area, cr, w, h, &history);
+            draw(area, cr, w, h, &history, kind);
         });
         Self {
             area,
@@ -56,8 +58,6 @@ impl Sparkline {
     }
 }
 
-/// 主题感知的颜色：GTK 4 的 `lookup_color` 在 DrawingArea 上不可靠，
-/// 直接读 `gtk-application-prefer-dark-theme`（主题切换后下一次重绘即生效）。
 fn is_dark() -> bool {
     gtk::Settings::default()
         .map(|settings| settings.is_gtk_application_prefer_dark_theme())
@@ -80,9 +80,30 @@ fn border_color() -> Rgba {
     }
 }
 
-fn draw(area: &gtk::DrawingArea, cr: &Context, width: i32, height: i32, history: &VecDeque<f64>) {
+/// 返回（RGBA, 语义色名）。温度按 `<60 绿 / 60–80 黄 / >80 红`；
+/// 其它传感器使用 accent。
+fn curve_color(kind: SensorKind, last: f64) -> (Rgba, &'static str) {
+    if kind != SensorKind::Temperature {
+        return (accent_color(), "accent");
+    }
+    if last < 60.0 {
+        ((0.216, 0.694, 0.353, 1.0), "good") // 亮绿
+    } else if last < 80.0 {
+        ((0.902, 0.588, 0.078, 1.0), "warn") // 橙黄
+    } else {
+        ((0.878, 0.267, 0.267, 1.0), "bad") // 红
+    }
+}
+
+fn draw(
+    area: &gtk::DrawingArea,
+    cr: &Context,
+    width: i32,
+    height: i32,
+    history: &VecDeque<f64>,
+    kind: SensorKind,
+) {
     let _ = area;
-    let accent = accent_color();
     let dim = border_color();
     let w = width as f64;
     let h = height as f64;
@@ -95,12 +116,14 @@ fn draw(area: &gtk::DrawingArea, cr: &Context, width: i32, height: i32, history:
     let _ = cr.stroke();
 
     let points: Vec<f64> = history.iter().copied().filter(|v| v.is_finite()).collect();
+    let last = points.last().copied().unwrap_or(0.0);
+    let (color, _) = curve_color(kind, last);
     if points.len() < 2 {
         if !points.is_empty() {
             let x = w / 2.0;
             let y = h / 2.0;
-            cr.set_source_rgba(accent.0, accent.1, accent.2, accent.3);
-            cr.arc(x, y, 1.8, 0.0, std::f64::consts::TAU);
+            cr.set_source_rgba(color.0, color.1, color.2, color.3);
+            cr.arc(x, y, 2.0, 0.0, std::f64::consts::TAU);
             let _ = cr.fill();
         }
         return;
@@ -114,9 +137,7 @@ fn draw(area: &gtk::DrawingArea, cr: &Context, width: i32, height: i32, history:
         (h - pad) - ratio * (h - pad * 2.0)
     };
 
-    cr.set_source_rgba(accent.0, accent.1, accent.2, 1.0);
-    cr.set_line_width(1.6);
-    cr.set_line_cap(LineCap::Round);
+    // 渐变填充（曲线顶部不透明 → 底部透明），营造“心电图”呼吸感。
     for (index, value) in points.iter().enumerate() {
         let x = pad + index as f64 * step;
         let y = y_of(*value);
@@ -126,12 +147,27 @@ fn draw(area: &gtk::DrawingArea, cr: &Context, width: i32, height: i32, history:
             cr.line_to(x, y);
         }
     }
-    let _ = cr.stroke();
-
-    // 填充曲线下方区域，提高可读性。
     cr.line_to(pad + (points.len() - 1) as f64 * step, h - pad);
     cr.line_to(pad, h - pad);
     cr.close_path();
-    cr.set_source_rgba(accent.0, accent.1, accent.2, 0.12);
+    let gradient = LinearGradient::new(0.0, pad, 0.0, h);
+    gradient.add_color_stop_rgba(0.0, color.0, color.1, color.2, 0.32);
+    gradient.add_color_stop_rgba(1.0, color.0, color.1, color.2, 0.0);
+    cr.set_source(&gradient).ok();
     let _ = cr.fill();
+
+    // 曲线本体（更亮、更粗，白底/暗底下都醒目）。
+    for (index, value) in points.iter().enumerate() {
+        let x = pad + index as f64 * step;
+        let y = y_of(*value);
+        if index == 0 {
+            cr.move_to(x, y);
+        } else {
+            cr.line_to(x, y);
+        }
+    }
+    cr.set_source_rgba(color.0, color.1, color.2, 1.0);
+    cr.set_line_width(2.0);
+    cr.set_line_cap(LineCap::Round);
+    let _ = cr.stroke();
 }

@@ -11,6 +11,7 @@ layer builds the typed model shared by the CLI and the GTK4 GUI
 ![GUI overview](docs/screenshots/gui-light.png)
 ![GUI sensors](docs/screenshots/gui-sensors.png)
 ![GUI devices](docs/screenshots/gui-devices.png)
+![GUI devices expanded](docs/screenshots/gui-devices-expanded.png)
 ![GUI storage](docs/screenshots/gui-storage.png)
 
 ## Features
@@ -32,9 +33,10 @@ layer builds the typed model shared by the CLI and the GTK4 GUI
   non-root user the status bar shows “limited mode (N missing)”, detail panels
   show a yellow warning, and clicking the status bar shows a `sudo` hint.
 - **GUI (v2 dashboard)**: Tabbed stack (Overview / Sensors / Devices / Storage) with large
-  colour-coded metric cards; 60s Sparklines per sensor row (1s refresh); storage SMART
-  progress bars; virtualized device list with emoji badges, unknown-node filtering and
-  row context menu (copy name / device JSON); light/dark themes.
+  colour-coded metric cards and a composition donut; 60s Sparklines tinted by temperature
+  state with gradient fill; CPU cores collapsed into one row (double-click to expand);
+  virtualized device list with emoji badges, unknown-node filtering and row context menu;
+  NVMe SMART inlined into ndaX storage cards (auto-loaded, root); light/dark themes.
 - **License hygiene**: no GPL components are linked (libdevinfo/libgeom/libcam/
   libusb20/GTK4 are BSD/LGPL-compatible); the FFI contract is append-only ABI v1.
 

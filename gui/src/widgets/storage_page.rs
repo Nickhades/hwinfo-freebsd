@@ -1,4 +1,7 @@
-//! 存储与健康页：磁盘卡片 + SMART 进度条 + NVMe 健康 + GEOM 分区。
+//! 存储与健康页：磁盘卡片 + SMART 进度条 + 内联 NVMe SMART + GEOM 分区。
+//!
+//! `ndaX` 无 ATA SMART 时按数字后缀关联 `nvmeX` 控制器；模型里已有深度数据
+//! 就直接内联展示，没有则显示“自动读取中/需要 root”，不把用户赶去别的页。
 
 use gtk::prelude::*;
 use gtk4 as gtk;
@@ -6,6 +9,7 @@ use gtk4 as gtk;
 use core_rs::model::{HardwareModel, StorageDevice, StorageSmart};
 
 use super::detail_common::{clear, format_bytes, muted, opt};
+use super::nvme_health;
 
 pub fn build_page(container: &gtk::Box, model: &HardwareModel) {
     clear(container);
@@ -15,9 +19,10 @@ pub fn build_page(container: &gtk::Box, model: &HardwareModel) {
     container.append(&title);
 
     let hint = gtk::Label::new(Some(
-        "SMART 健康：已用寿命 ≤5% 绿 / ≤20% 黄 / >20% 红；NVMe 数据需 root",
+        "SMART：已用寿命 ≤5% 绿 / ≤20% 黄 / >20% 红；NVMe 会自动读取并内联显示（需 root）",
     ));
     hint.set_xalign(0.0);
+    hint.set_wrap(true);
     hint.add_css_class("subtitle");
     container.append(&hint);
 
@@ -25,26 +30,11 @@ pub fn build_page(container: &gtk::Box, model: &HardwareModel) {
         muted(container, "未发现磁盘（kern.disks 为空）");
     }
     for disk in &model.storage {
-        container.append(&disk_card(disk));
-    }
-
-    let nvme: Vec<_> = model
-        .devices
-        .iter()
-        .filter_map(|device| device.nvme.as_ref().map(|nvme| (&device.name, nvme)))
-        .collect();
-    if !nvme.is_empty() {
-        let heading = gtk::Label::new(Some("NVMe 健康"));
-        heading.set_xalign(0.0);
-        heading.add_css_class("section-title");
-        container.append(&heading);
-        for (name, nvme) in nvme {
-            container.append(&nvme_card(name.as_deref().unwrap_or("nvme"), nvme));
-        }
+        container.append(&disk_card(disk, model));
     }
 }
 
-fn disk_card(disk: &StorageDevice) -> gtk::Box {
+fn disk_card(disk: &StorageDevice, model: &HardwareModel) -> gtk::Box {
     let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
     card.add_css_class("card");
     let header = gtk::Label::new(Some(&format!(
@@ -62,12 +52,29 @@ fn disk_card(disk: &StorageDevice) -> gtk::Box {
 
     match &disk.smart {
         Some(smart) => smart_block(&card, smart),
-        None => muted(
-            &card,
-            disk.smart_note
-                .as_deref()
-                .unwrap_or("SMART 不支持或需要权限（root）"),
-        ),
+        None => match nvme_health::matching(model, &disk.name) {
+            Some(nvme) => {
+                let label = gtk::Label::new(Some("NVMe 健康（与控制器同源）"));
+                label.set_xalign(0.0);
+                label.add_css_class("field-name");
+                card.append(&label);
+                nvme_health::inline_block(&card, nvme);
+            }
+            None => {
+                let controller = nvme_health::controller(model, &disk.name);
+                let text = match controller {
+                    Some(device) => device
+                        .depth_note
+                        .clone()
+                        .unwrap_or_else(|| "正在自动读取 NVMe SMART…（需要 root）".to_owned()),
+                    None => disk
+                        .smart_note
+                        .clone()
+                        .unwrap_or_else(|| "SMART 不支持或需要权限（root）".to_owned()),
+                };
+                muted(&card, &text);
+            }
+        },
     }
 
     if !disk.partitions.is_empty() {
@@ -114,50 +121,4 @@ fn smart_block(card: &gtk::Box, smart: &StorageSmart) {
     line.set_xalign(0.0);
     line.add_css_class("field-value");
     card.append(&line);
-}
-
-fn nvme_card(name: &str, nvme: &core_rs::model::NvmeDevice) -> gtk::Box {
-    let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    card.add_css_class("card");
-
-    let header = gtk::Label::new(Some(&format!("{}   {}", name, nvme.controller.model)));
-    header.set_xalign(0.0);
-    header.add_css_class("storage-title");
-    card.append(&header);
-
-    let used = nvme.smart.percentage_used;
-    let bar = gtk::ProgressBar::new();
-    bar.set_fraction(f64::from(used) / 100.0);
-    bar.set_tooltip_text(Some(&format!(
-        "NVMe 已用寿命 {used}%：≤5% 绿 / ≤20% 黄 / >20% 红"
-    )));
-    bar.add_css_class(if used <= 5 {
-        "bar-good"
-    } else if used <= 20 {
-        "bar-warn"
-    } else {
-        "bar-bad"
-    });
-    card.append(&bar);
-
-    let health = if nvme.smart.critical_warning.any() {
-        "告警"
-    } else {
-        "正常"
-    };
-    let status = gtk::Label::new(Some(&format!(
-        "已用寿命 {used}% · 可用备用 {}% · 温度 {:.1} °C · 健康：{}",
-        nvme.smart.available_spare, nvme.smart.temperature_celsius, health
-    )));
-    status.set_xalign(0.0);
-    status.add_css_class("field-value");
-    status.set_tooltip_text(Some(&format!(
-        "NVMe SMART：数据单元读 {} / 写 {}；通电 {} h；媒体错误 {}",
-        nvme.smart.data_units_read,
-        nvme.smart.data_units_written,
-        nvme.smart.power_on_hours,
-        nvme.smart.media_errors
-    )));
-    card.append(&status);
-    card
 }

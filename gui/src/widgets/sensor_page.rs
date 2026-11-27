@@ -65,7 +65,7 @@ pub fn build_page(container: &gtk::Box, sensors: &[SensorReading]) -> Vec<Sensor
         value.add_css_class("sensor-value");
         apply_status(&value, sensor);
 
-        let spark = Sparkline::new(170, 32, 60, sensor.value);
+        let spark = Sparkline::new(170, 32, 60, sensor.value, sensor.kind);
         row.append(&name);
         row.append(&value);
         row.append(&spark.widget());

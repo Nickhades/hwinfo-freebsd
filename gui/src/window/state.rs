@@ -21,6 +21,7 @@ impl AppState {
         self.device_count.set(model.len());
         *self.model.borrow_mut() = model;
         *self.loading_model.borrow_mut() = false;
+        self.auto_load_nvme();
     }
 
     /// 设备页选中变化：渲染详情并按需触发深度采集；取消选中回到总览。
@@ -85,16 +86,54 @@ impl AppState {
                 })
                 .unwrap_or(false)
         };
-        if !needs_deep || self.loading.borrow().contains(&index) {
+        if needs_deep {
+            self.start_deep(index, row.name.clone());
+        }
+    }
+
+    /// 启动一次后台深度采集（已加载/进行中的设备跳过）。
+    fn start_deep(&self, index: usize, name: String) {
+        if self.loading.borrow().contains(&index) {
             return;
         }
         self.loading.borrow_mut().insert(index);
-        let name = row.name.clone();
         let sender = self.deep_tx.clone();
         std::thread::spawn(move || {
             let result = collector::collect_device_deep(&name).map_err(|err| err.to_string());
             let _ = sender.send_blocking((index, result));
         });
+    }
+
+    /// 首次模型到达后自动补 NVMe 控制器深度数据：存储页/概览无需用户
+    /// 先去设备页点 nvme0，也能显示 6% 磨损/温度；非 root 会回填说明文字。
+    fn auto_load_nvme(&self) {
+        let targets: Vec<(usize, String)> = {
+            let model = self.model.borrow();
+            model
+                .devices
+                .iter()
+                .enumerate()
+                .filter_map(|(index, device)| {
+                    if device.class != DeviceClass::Pci || device.nvme.is_some() {
+                        return None;
+                    }
+                    let name = device.name.clone()?;
+                    let desc = device
+                        .desc
+                        .as_deref()
+                        .unwrap_or_default()
+                        .to_ascii_lowercase();
+                    if name.starts_with("nvme") || desc.contains("nvm express") {
+                        Some((index, name))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        };
+        for (index, name) in targets {
+            self.start_deep(index, name);
+        }
     }
 
     /// 深度结果回填：重建详情，并刷新概览（NVMe 健康）与存储页。

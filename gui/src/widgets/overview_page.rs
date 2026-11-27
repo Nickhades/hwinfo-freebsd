@@ -8,7 +8,9 @@ use gtk4 as gtk;
 use core_rs::model::{DeviceClass, HardwareModel, SensorKind};
 
 use super::detail_common::{clear, format_bytes, opt, section, title, warn};
+use super::distribution;
 use super::metric_card::MetricCard;
+use super::system_info_card;
 
 /// 概览页句柄：温度卡需要在定时器中实时刷新。
 pub struct OverviewPage {
@@ -98,7 +100,16 @@ pub fn build(container: &gtk::Box, model: &HardwareModel) -> OverviewPage {
     grid.attach(&pci_card.widget(), 2, 1, 1, 1);
     container.append(&grid);
 
-    render_system_card(container, model);
+    let lower = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    lower.set_margin_top(8);
+    let system = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    system.set_hexpand(true);
+    system.set_valign(gtk::Align::Start);
+    system.append(&section("系统信息"));
+    system.append(&system_info_card::build(model));
+    lower.append(&system);
+    lower.append(&distribution::card(model));
+    container.append(&lower);
 
     OverviewPage {
         temp: Some(temp_card),
@@ -162,52 +173,4 @@ fn temp_status(value: f64) -> &'static str {
     } else {
         "bad"
     }
-}
-
-fn render_system_card(container: &gtk::Box, model: &HardwareModel) {
-    container.append(&section("系统信息"));
-    let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    card.add_css_class("card");
-    if let Some(smbios) = &model.smbios {
-        card.append(&title(&format!(
-            "{} {}",
-            opt(&smbios.system.manufacturer),
-            opt(&smbios.system.product)
-        )));
-        for (key, value) in [
-            (
-                "BIOS",
-                format!("{} {}", opt(&smbios.bios.vendor), opt(&smbios.bios.version)),
-            ),
-            ("BIOS 日期", opt(&smbios.bios.date).to_owned()),
-            (
-                "主板",
-                format!(
-                    "{} {}",
-                    opt(&smbios.board.manufacturer),
-                    opt(&smbios.board.product)
-                ),
-            ),
-            (
-                "SMBIOS",
-                format!(
-                    "{}.{} · entry v{}",
-                    smbios.table_major, smbios.table_minor, smbios.entry_point_type
-                ),
-            ),
-            ("序列号", opt(&smbios.system.serial).to_owned()),
-        ] {
-            let row = gtk::Label::new(Some(&format!("{key}: {value}")));
-            row.set_xalign(0.0);
-            row.set_selectable(true);
-            row.add_css_class("field-value");
-            card.append(&row);
-        }
-    } else {
-        let label = gtk::Label::new(Some("SMBIOS 不可用"));
-        label.set_xalign(0.0);
-        label.add_css_class("muted");
-        card.append(&label);
-    }
-    container.append(&card);
 }

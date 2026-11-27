@@ -62,10 +62,7 @@ impl SensorCard {
     }
 }
 
-/// 主题取色：优先 CSS 变量，失败时用固定兜底色。
-/// GTK 4.10 起 `style_context`/`lookup_color` 标记 deprecated，但仍是取
-/// `@define-color` 变量最直接的方式（主题切换后下次重绘即生效）。
-/// 主题感知颜色（DrawingArea 上 `lookup_color` 不可靠，直接读 GTK 设置）。
+/// 主题感知颜色（DrawingArea 上 lookup_color 不可靠，直接读 GTK 设置）。
 fn is_dark() -> bool {
     gtk::Settings::default()
         .map(|settings| settings.is_gtk_application_prefer_dark_theme())

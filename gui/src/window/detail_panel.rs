@@ -6,6 +6,7 @@ use core_rs::model::HardwareModel;
 
 use super::device_list::{RowData, RowKind};
 use crate::widgets::detail_common::clear;
+use crate::widgets::detail_cpu_group;
 use crate::widgets::detail_device;
 use crate::widgets::detail_overview;
 use crate::widgets::detail_storage;
@@ -26,5 +27,6 @@ pub fn render(container: &gtk::Box, model: &HardwareModel, row: &RowData) {
         RowKind::Device => detail_device::render(container, model, row.index),
         RowKind::Usb => detail_usb::render(container, model, row.index),
         RowKind::Storage => detail_storage::render(container, model, row.index),
+        RowKind::CpuGroup => detail_cpu_group::render(container, model),
     }
 }

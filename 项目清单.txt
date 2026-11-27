@@ -722,9 +722,14 @@ impl OwnedDevice {
   （DrawingArea + cairo，1s 采样，不重采设备树）；存储页 SMART 进度条/分区；
   设备页虚拟化列表 + 分类 emoji 徽标 + 默认隐藏 unknown 内部节点 + 行右键
   “复制名称/JSON” + PCIe Link Tooltip（代际/通道/理论带宽）。
-  文件：`window/{tabs,device_rows,row_context,state,header,timers,status_bar}.rs`、
-  `widgets/{sparkline,metric_card,overview_page,sensor_page,storage_page,sensor_card}.rs`；
+  文件：`window/{tabs,device_rows,cpu_group,row_context,state,header,timers,status_bar}.rs`、
+  `widgets/{sparkline,metric_card,overview_page,sensor_page,storage_page,distribution,
+  system_info_card,nvme_health,detail_cpu_group,sensor_card}.rs`；
   全部 .rs ≤250 行。`HWINFO_TAB=overview|sensors|devices|storage` 可指定初始页。
+- **v2 微调**：概览下区左侧 SMBIOS 卡 + 右侧 cairo 组成环形图；Sparkline 按温度状态
+  绿/橙/红并加渐变填充；CPU 核默认聚合一行（双击/工具栏展开，聚合详情，cpuN 列去重为
+  ACPI）；存储页自动后台补采 nvmeX 深度数据并把 NVMe 磨损/温度内联进 ndaX 卡片
+  （daX 不做数字后缀误关联）。
 
 ---
 
@@ -778,12 +783,13 @@ hwinfo-freebsd/
 ├── cli/tests/         (degrade_nonroot.rs)
 ├── gui/src/
 │   ├── main.rs, app.rs
-│   ├── window/        (mod.rs, detail_panel.rs, device_list.rs, device_rows.rs, row_context.rs,
-│   │                  tabs.rs, status_bar.rs, state.rs, header.rs, timers.rs)
+│   ├── window/        (mod.rs, tabs.rs, cpu_group.rs, detail_panel.rs, device_list.rs,
+│   │                  device_rows.rs, row_context.rs, status_bar.rs, state.rs, header.rs, timers.rs)
 │   ├── theme/         (mod.rs, light.rs, dark.rs)
 │   ├── icon/          (mod.rs)
 │   └── widgets/       (mod.rs, smart_bar.rs, sensor_card.rs, sparkline.rs, metric_card.rs,
-                        overview_page.rs, sensor_page.rs, storage_page.rs, detail_common.rs,
+                        distribution.rs, system_info_card.rs, nvme_health.rs, overview_page.rs,
+                        sensor_page.rs, storage_page.rs, detail_common.rs, detail_cpu_group.rs,
                         detail_device.rs, detail_overview.rs, detail_usb.rs, detail_storage.rs)
 │
 ├── assets/icon/       (icon.svg)

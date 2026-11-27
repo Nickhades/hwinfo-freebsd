@@ -100,14 +100,15 @@ core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme,smbios,
 core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke,m7_smoke}.rs
 cli/src/{main.rs, output/{mod,text}.rs}
 gui/src/{main,app}.rs,
-             window/{mod,tabs,detail_panel,device_list,device_rows,row_context,
+             window/{mod,tabs,cpu_group,detail_panel,device_list,device_rows,row_context,
                      status_bar,state,header,timers}.rs,
              theme/{mod,light,dark}.rs, icon/mod.rs,
-             widgets/{mod,smart_bar,sensor_card,sparkline,metric_card,overview_page,
-                      sensor_page,storage_page,detail_common,detail_device,
-                      detail_overview,detail_usb,detail_storage}.rs}
+             widgets/{mod,smart_bar,sensor_card,sparkline,metric_card,distribution,
+                      system_info_card,nvme_health,overview_page,sensor_page,storage_page,
+                      detail_common,detail_cpu_group,detail_device,detail_overview,
+                      detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-expanded,gui-storage}.png
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
@@ -276,11 +277,22 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   `unknown` 内部节点（可开关“显示内部设备”）；行级右键菜单“复制设备名称/复制该设备 JSON”
   （JSON 在 populate 时预计算进 RowData，回调不借模型）；PCIe Link Tooltip 给出代际/
   通道数/理论带宽。
-- **文件拆分**：`window/` 新增 `tabs/device_rows/row_context`，`widgets/` 新增
-  `sparkline/metric_card/overview_page/sensor_page/storage_page`；全部 ≤250 行
-  （device_rows 230、overview_page 213、window/mod 213，widgets ≤201）。
+- **概览微调**：指标卡下区改为“左侧 SMBIOS 卡 + 右侧 cairo 环形图（CPU/PCI/USB/网络/传感器占比）”，
+  填满右侧留白；`widgets/distribution.rs`、`widgets/system_info_card.rs`。
+- **传感器微调**：Sparkline 按当前温度阈值画绿/橙/红曲线，并加同色→透明渐变填充；
+  1s 采样；`widgets/sparkline.rs`。
+- **设备页微调**：CPU 16 核默认折叠为一个“CPU 核心（16 核）”聚合行，双击行或工具栏
+  “CPU 核心”开关展开；聚合行详情 `widgets/detail_cpu_group.rs`；cpuN 右侧详情改为 ACPI，
+  去掉重复 ACPI CPU。`window/cpu_group.rs`。
+- **存储微调**：`nvme0` 深度数据自动后台补采；`nda0` 卡片内联“已用寿命 6% / 温度 43.9°C /
+  备用 100%”，不再提示“去 NVMe 页”；daX 不会误关联 nvmeX。`widgets/nvme_health.rs`。
+- **文件拆分**：`window/` 新增 `tabs/device_rows/device_rows/cpu_group/row_context`，
+  `widgets/` 新增 `sparkline/metric_card/overview_page/sensor_page/storage_page/distribution/
+  system_info_card/nvme_health/detail_cpu_group`；全部 .rs ≤250 行
+  （device_rows 236、window/mod 243、overview_page 176、sparkline 173、storage_page 124，
+  widgets ≤198）。
 - **验证**：`cargo fmt/clippy -D warnings` 全 workspace 通过；25 项非 root 测试全绿；
-  截图见 `docs/screenshots/gui-{light,dark,sensors,devices,storage}.png`。
+  截图见 `docs/screenshots/gui-{light,dark,sensors,devices,devices-expanded,storage}.png`。
   未推送 GitHub（避免再次触发 Actions 通知）；用户确认后再 `git push`。
 - **崩溃修复（2026-11-28 02:30 SIGBUS）**：root 下 `sudo ./hwinfo-gui` 运行约 2 分钟后
   `SIGBUS`（`/var/log/messages`：pid 17336 hwinfo-gui signal 10）。定位为右键 Popover
