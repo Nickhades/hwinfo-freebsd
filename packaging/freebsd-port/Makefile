@@ -5,13 +5,13 @@
 
 PORTNAME=	hwinfo-freebsd
 DISTVERSIONPREFIX=	v
-DISTVERSION=	1.0.1
+DISTVERSION=	3.3.0
 CATEGORIES=	sysutils
 MASTER_SITES=	GH
 USE_GITHUB=	yes
 GH_ACCOUNT=	Nickhades
 GH_PROJECT=	hwinfo-freebsd
-GH_TAGNAME=	v1.0.1
+GH_TAGNAME=	v3.3.0
 
 MAINTAINER=	Nickhades <Nickhades@users.noreply.github.com>
 COMMENT=	Native FreeBSD hardware information tool (CLI + GTK4 GUI)
@@ -121,6 +121,7 @@ CARGO_CRATES=	aho-corasick-1.1.5 \
 		proc-macro-crate-3.5.0 \
 		proc-macro2-1.0.107 \
 		quote-1.0.47 \
+		raw-cpuid-11.6.0 \
 		regex-1.13.2 \
 		regex-automata-0.4.19 \
 		regex-syntax-0.8.12 \
