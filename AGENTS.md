@@ -105,6 +105,10 @@ gui/src/{main,app}.rs, window/{mod,detail_panel,device_list,status_bar,state,hea
                       detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
 docs/screenshots/{gui-light,gui-dark}.png
+docs/ROADMAP.md
+README.en.md
+.github/workflows/ci.yml
+packaging/freebsd-port/ (Makefile, pkg-descr, pkg-plist, pkg-message, README.md)
 # build.rs 实测 link 行：-l static=hwinfo_core -l devinfo -l geom -l usb
 # GUI：cargo build -p gui（gtk4 crate features=["v4_12"]，GTK 4.22 满足）
 ```
@@ -280,3 +284,10 @@ C1 `-lusb20`→`-lusb`；C2 删 libpci 改 `/dev/pci` ioctl；C3 GTK4 LGPL-2.1+ 
    - ~~USB 匹配迁 C 侧~~ **架构定论：不迁**（见 §1：C 取数据，Rust 组装解释）。
    - ~~GUI 大文件拆分 / GEOM 分区展示 / `geom_topology.c`~~ **已完成**（见 §7：window/ 拆为
      device_list/status_bar/state/header/timers；widgets/ 拆为 detail_*；GEOM provider 拓扑 + 分区入 GUI）。
+5. **分发/社区化（v1.x，骨架就绪）**：
+   - `packaging/freebsd-port/`：Makefile（USES=cargo + gtk40 + 双 license）、pkg-descr、
+     pkg-plist、pkg-message、README；提交前需在带 `/usr/ports` 的机器运行
+     `make makesum` + `make cargo-crates`，再走 Bugzilla `[NEW PORT]`。
+   - `.github/workflows/ci.yml`：vmactions/freebsd-vm 构建 CLI+GUI + 可移植测试；
+     需发布到 GitHub（`Nickhades/hwinfo-freebsd`）后启用，15.2 镜像可用后加矩阵。
+   - `README.en.md` 双语入口 + `docs/ROADMAP.md`（devd 热插拔/导出报告/CPUID/真机 SATA）。

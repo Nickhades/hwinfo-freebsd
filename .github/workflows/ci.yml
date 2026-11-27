@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  freebsd:
+    name: FreeBSD ${{ matrix.release }} (build + portable tests)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # vmactions/freebsd-vm 目前提供 14.x/15.x 镜像；15.2 可用后追加
+        release: ["14.2"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and test in FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          prepare: |
+            pkg install -y rust pkgconf cmake ninja llvm19 gtk4
+          run: |
+            export LIBCLANG_PATH=/usr/local/llvm19/lib
+            rustc --version && cargo --version
+            # 1) 两个二进制都要能构建（GUI 需 GTK4）
+            cargo build --release -p cli -p gui
+            # 2) 编译全部测试（不运行依赖真实硬件的 smoke 测试）
+            cargo test --workspace --no-run
+            # 3) 与真实硬件无关的单元测试（ffi_smoke/classify 依赖设备规模，
+            #    以及 m2/m3/m5/m6/m7 依赖传感器/PCI/NVMe/SMBIOS/USB/SATA，留在真机跑）
+            cargo test -p core-sys
+            cargo test -p core-rs --lib
+            # 4) 有 rustfmt/clippy 时再跑门禁（FreeBSD rust 包不一定附带）
+            if command -v rustfmt >/dev/null 2>&1; then
+              cargo fmt --all -- --check
+            else
+              echo "rustfmt not installed; skip fmt check"
+            fi
+            if cargo clippy --version >/dev/null 2>&1; then
+              cargo clippy --workspace --all-targets -- -D warnings
+            else
+              echo "clippy not installed; skip clippy check"
+            fi
+
+  # 说明：m2/m3/m5/m6/m7 smoke 测试依赖真实硬件（传感器/PCI/NVMe/SMBIOS/USB/SATA），
+  # 请在真机（有 SATA 盘时尤其欢迎补测 cam_smart）上运行：
+  #   cargo test -p core-rs --test m2_smoke
+  #   sudo <m3_smoke binary> ...   # 详见 README「测试」

@@ -777,7 +777,10 @@ hwinfo-freebsd/
 ├── assets/icon/       (icon.svg)
 ├── assets/palette.csv
 └── docs/              (ffi-contract.md, architecture.md, module-map.md, testing.md,
-                        screenshots/gui-light.png, screenshots/gui-dark.png)
+                        ROADMAP.md, screenshots/gui-light.png, screenshots/gui-dark.png)
+
+额外交付（v1.x）：README.en.md（English）、.github/workflows/ci.yml、
+packaging/freebsd-port/（FreeBSD Port 骨架：Makefile/pkg-descr/pkg-plist/pkg-message/README）
 ```
 
 ---

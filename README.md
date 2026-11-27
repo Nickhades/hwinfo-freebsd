@@ -1,5 +1,9 @@
 # FreeBSD HWINFO System
 
+[**中文**](README.md) | [English](README.en.md)
+
+作者 / Author：**Nickhades** — <https://github.com/Nickhades/>
+
 在 **FreeBSD 15.2** 上原生采集硬件信息：设备树全节点、PCI/USB 类名、传感器、网络、NVMe SMART、
 SMBIOS、GEOM 存储拓扑/分区，输出结构化硬件属性矩阵。**C 核心碰硬件 + Rust 安全封装**，
 CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
@@ -52,6 +56,15 @@ sudo ./target/release/hwinfo-gui              # “全量模式”（需 X 权�
 GUI 交互：左侧设备/存储/USB 列表，点击 PCI 设备后按需加载深度信息；右侧“系统”总览含 SMBIOS、
 温度仪表卡、网络与统计；状态栏显示全量/受限模式，点击查看 `sudo` 提示；刷新按钮与 5s 热插拔侦测。
 
+## 打包与 CI
+
+- **FreeBSD Port 骨架**：[`packaging/freebsd-port/`](packaging/freebsd-port/)
+  （Makefile / pkg-descr / pkg-plist / pkg-message），需在装有 `/usr/ports` 的机器上
+  补 `distinfo` + `make cargo-crates` 后提交 Bugzilla。
+- **GitHub Actions**：[`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+  用 `vmactions/freebsd-vm` 构建 CLI+GUI 并跑可移植测试；真实硬件测试请见下方命令。
+- **路线图**：[`docs/ROADMAP.md`](docs/ROADMAP.md)（devd 热插拔、导出报告、CPUID、真机 SATA SMART）。
+
 ## 测试
 
 ```sh
@@ -81,6 +94,8 @@ sudo $(ls -t target/debug/build/core-rs/*/out/m3_smoke-* | head -1) --nocapture 
 | :--- | :--- |
 | [项目清单.txt](项目清单.txt) | **规格书 / 唯一事实来源（SSOT）**：FFI 契约、目录、里程碑 |
 | [AGENTS.md](AGENTS.md) | 执行清单 + 本机实测环境事实与坑（含 root/权限/厂商库补丁） |
+| [README.en.md](README.en.md) | English README |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | v1.x 打包 / v2 功能路线图 |
 | [docs/screenshots/](docs/screenshots/) | GUI 浅色/暗色截图 |
 
 ```text
@@ -92,6 +107,8 @@ gui/      GTK4 前端（ColumnView + 按需详情 + 双主题）
 ```
 
 ## 许可证
+
+作者：**Nickhades** — <https://github.com/Nickhades/>
 
 本项目：BSD 2-Clause，见 [LICENSE](LICENSE)。
 第三方：`smbios-parser`（Apache-2.0，vendored，含 1 处本地 UB 补丁说明）；其余为 FreeBSD base

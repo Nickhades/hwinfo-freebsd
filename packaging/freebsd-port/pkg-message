@@ -1,0 +1,13 @@
+[
+{ type: install, message: <<EOM
+Full depth information (PCI config space, NVMe SMART, SMBIOS full table,
+USB descriptors, ATA SMART) requires root:
+
+  sudo hwinfo --format json
+  sudo hwinfo-gui
+
+Without root the tool still shows the device tree, sensors, networks,
+SMBIOS summary, GEOM partitions and degrades gracefully.
+EOM
+}
+]

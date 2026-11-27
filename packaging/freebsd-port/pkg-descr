@@ -1,0 +1,18 @@
+hwinfo-freebsd is a native FreeBSD hardware information collector written in
+C (hardware access) + Rust (safe wrapper, model, CLI, GTK4 GUI).
+
+Features:
+ - Full libdevinfo device tree with PCI/USB/CPU classification and readable
+   PCI class names
+ - Sensors via sysctl (cpu/amdtemp/acpi_thermal), network interfaces via
+   getifaddrs, NVMe Identify + SMART health (root)
+ - SMBIOS summary via kenv (any user) and full table via /dev/mem (root)
+ - USB enumeration via libusb20 and cross-matching to device tree nodes
+ - Disk list via kern.disks, GEOM provider topology (partitions/labels),
+   ATA/SAT SMART (root)
+ - CLI with text/JSON output and GTK4 GUI with light/dark themes, on-demand
+   deep collection and graceful depth degradation
+
+No GPL components are linked.
+
+WWW: https://github.com/Nickhades/
