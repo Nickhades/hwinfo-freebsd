@@ -10,6 +10,9 @@
 extern "C" {
 #endif
 
+/* 填充磁盘的物理接口/总线/协议（sysctl + 名称推断；不打开 CAM 设备）。 */
+void hwinfo_storage_protocol_fill(hwinfo_storage_disk_t *disk);
+
 /* 把 SMART 属性原始值清零/置哨兵（0xFFFFFFFF）。 */
 void hwinfo_storage_smart_reset(hwinfo_storage_smart_t *out);
 

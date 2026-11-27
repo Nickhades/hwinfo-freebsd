@@ -19,4 +19,5 @@ pub mod sensor_chart;
 pub mod sensor_page;
 pub mod smart_bar;
 pub mod storage_page;
+pub mod storage_protocol;
 pub mod system_info_card;

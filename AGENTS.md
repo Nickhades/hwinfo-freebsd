@@ -106,8 +106,8 @@ gui/src/{main,app}.rs,
              theme/{mod,light,dark}.rs, icon/mod.rs,
              widgets/{mod,smart_bar,sensor_card,multi_chart,sensor_chart,sensor_bars,
                       metric_card,distribution,system_info_card,nvme_health,overview_page,
-                      sensor_page,storage_page,detail_common,detail_cpu,detail_cpu_group,
-                      detail_device,detail_overview,detail_usb,detail_storage}.rs}
+                      sensor_page,storage_page,storage_protocol,detail_common,detail_cpu,
+                      detail_cpu_group,detail_device,detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
 docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-cpuid,gui-storage}.png
 docs/ROADMAP.md
@@ -364,6 +364,22 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   未用 `gio::Settings`（需要安装 schema，后续可选）。
 - **验证**：root GUI 截图见 `docs/screenshots/gui-devices.png`（pcib0→pcib1→vgapci0/hdac0）；
   `cargo fmt/clippy` 通过；非 root 测试仍全绿（树数据仅追加字段）。
+
+### v3.3 存储协议栈（本地完成，未推送）
+
+- **C 侧**：`hwinfo_storage_disk_t` 尾部追加 `physical/transport/protocol/protocol_note`；
+  `storage/protocol.c` 基于 kern.disks 名称（nda/ada/da/mmcsd…）+ `dev.umass.0.%pnpinfo`
+  的 `intprotocol=0x50/0x62` 判定 BOT/UASP；不打开 CAM（非 root 可用）。
+- **Rust 模型**：新增 `StorageInterface { physical, transport, protocol, note }` 与
+  `StorageDevice.interface`；CLI JSON / 文本报告同步输出。
+- **GUI 存储页**：每块盘顶部画协议栈
+  `物理接口 → 总线通道 → 通信协议 → GEOM 设备`；NVMe 从 nvme0 的 PCIe Link 补真实
+  `PCIe Gen3 x4`，BOT 标黄并提示换 UASP 硬盘盒；NVMe x1/Gen1 显示降级警告。
+- **实测**：da0 → USB-A/Type-C · USB · BOT（Kingston 描述符 intprotocol=0x50）；
+  nda0 → PCIe 插槽（M.2/U.2/AIC）· PCIe Gen3 x4 · NVMe。截图 `gui-storage.png`。
+- **限制**：USB 设备到 `daN` 的映射按 umass 描述符 best-effort，多个 USB 盘同时存在时
+  可能都标成第一个 umass 的 BOT/UASP；SATA/SAS 无法打开 CAM 时按名称约定推断。27 项测试、
+  fmt/clippy 全绿。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 

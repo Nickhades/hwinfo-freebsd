@@ -452,9 +452,13 @@ hwinfo_error_t hwinfo_storage_enumerate_providers(
 void hwinfo_storage_providers_free(hwinfo_storage_provider_t *items,
                                    size_t count);
 
-/* 磁盘列表项（名字来自 kern.disks，动态发现）。 */
+/* 磁盘列表项（名字来自 kern.disks，动态发现；协议字段 best-effort）。 */
 typedef struct {
     char name[32];
+    char physical[64];    /* SATA / USB-A / Type-C / PCIe 插槽（M.2/U.2/AIC）… */
+    char transport[32];   /* SATA / PCIe / USB / SAS / SD … */
+    char protocol[32];    /* AHCI / NVMe / BOT / UASP / SCSI … */
+    char protocol_note[128]; /* 降级说明/建议（如 BOT→UASP） */
 } hwinfo_storage_disk_t;
 
 /* 枚举磁盘（sysctl kern.disks；非 root 可用）。C 分配数组 + 配套 free。 */

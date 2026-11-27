@@ -97,6 +97,12 @@ progressbar progress { background-color: @accent; border-radius: 4px; }
 .device-badge { font-size: 14px; }
 .tree-child { border-left: 1px solid @border; padding-left: 2px; }
 .breadcrumb { color: @fg-dim; font-size: 12px; padding: 2px 0 6px 0; }
+.protocol-stack { background-color: alpha(@bg-base, 0.35); border-radius: 6px; padding: 6px 8px; margin: 2px 0; }
+.protocol-stack .field-name { font-size: 11px; }
+.protocol-stack .field-value { font-size: 12px; }
+.protocol-stack .warn, .warn-banner ~ .warn { color: @warn; }
+.protocol-stack .good { color: @good; }
+.protocol-arrow { color: @fg-dim; font-size: 10px; padding: 0; }
 .sensor-row { padding: 6px 4px; border-bottom: 1px solid @border; }
 .sensor-name { color: @fg-dim; font-size: 12px; }
 .sensor-value { font-size: 15px; font-weight: bold; }

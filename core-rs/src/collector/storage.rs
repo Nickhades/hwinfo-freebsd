@@ -59,7 +59,8 @@ pub fn collect() -> Vec<StorageDevice> {
     let disks = crate::ffi::storage::enumerate().unwrap_or_default();
     let providers = crate::ffi::storage::providers().unwrap_or_default();
     let mut out = Vec::with_capacity(disks.len());
-    for name in disks {
+    for disk in disks {
+        let name = disk.name;
         let driver = driver_for(&name);
         let (smart, smart_note) = match driver {
             Some("ada") | Some("da") => match read_smart(&name) {
@@ -80,6 +81,7 @@ pub fn collect() -> Vec<StorageDevice> {
             partitions,
             smart,
             smart_note,
+            interface: disk.interface,
         });
     }
     out

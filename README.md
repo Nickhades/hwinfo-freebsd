@@ -26,7 +26,9 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **NVMe**：Identify Controller/Namespace + SMART 健康页（root）。
 - **SMBIOS**：非 root 读 kenv 摘要；root 读 `/dev/mem` 全表（Type 0/1/2/17，DDR5 容量/频率）。
 - **USB**：libusb20 枚举（VID/PID/class/speed/字符串）+ 与设备树节点四元交叉匹配（root）。
-- **存储**：`kern.disks` 发现磁盘 + GEOM provider 拓扑（磁盘/分区/标签）+ ATA/SAT SMART（root）。
+- **存储协议栈**：`kern.disks` + GEOM 拓扑 + ATA/SAT SMART；每块盘自动判定
+  **物理接口 / 总线通道 / 通信协议**（NVMe+PCIe、SATA+AHCI、USB Mass Storage+BOT/UASP），
+  NVMe 关联真实 PCIe Gen/宽度，BOT 给出黄色降速提示。
 - **降级可视化**：`depth`/`depth_note` 全链路；非 root 状态栏显示“受限模式（缺失 N 项）”，
   详情顶部黄色告警、点击状态栏 Popover 提示如何用 `sudo` 获取完整深度信息。
 - **报告导出**：顶栏一键保存完整 JSON 或 HWiNFO 风格文本（论坛求助）。

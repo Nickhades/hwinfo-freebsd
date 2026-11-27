@@ -93,6 +93,9 @@ hwinfo_error_t hwinfo_storage_enumerate(hwinfo_storage_disk_t **out_items,
             return HWINFO_ERR_NOMEM;
         }
     }
+    for (size_t i = 0; i < list.count; i++) {
+        hwinfo_storage_protocol_fill(&list.items[i]);
+    }
     *out_items = list.items;
     *out_count = list.count;
     return HWINFO_OK;

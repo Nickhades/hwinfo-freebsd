@@ -738,6 +738,9 @@ impl OwnedDevice {
   16 核温度叠图 + 风扇/频率长条（相对观测峰值，不伪造无传感器数据）。
 - **ABI 追加**：`hwinfo_cpu_microcode()`、`HWINFO_SENSOR_FREQUENCY`（尾部追加，旧字段不变）。
 
+- **v3.3 存储协议栈**：`hwinfo_storage_disk_t` 追加 physical/transport/protocol/note；
+  C 基于盘名 + `dev.umass.*.%pnpinfo` 判定 NVMe/PCIe、SATA/AHCI、USB/BOT/UASP；
+  GUI 存储页画协议栈并关联 nvme0 PCIe Link，BOT 降级提示。
 - **v3.1 总线树**：C 遍历写入 `parent_index/depth`，新增
   `hwinfo_device_parent_index()`/`hwinfo_device_depth()`（ABI 尾部追加）；
   GUI 用 `TreeListModel`+`TreeExpander` 重建 `pcib0 → pcib1 → vgapci0/hdac0` 层级；
@@ -809,7 +812,7 @@ hwinfo-freebsd/
 │   ├── icon/          (mod.rs)
 │   └── widgets/       (mod.rs, smart_bar.rs, sensor_card.rs, sparkline.rs, metric_card.rs,
                         distribution.rs, system_info_card.rs, nvme_health.rs, overview_page.rs,
-                        sensor_page.rs, storage_page.rs, detail_common.rs, detail_cpu_group.rs,
+                        sensor_page.rs, storage_page.rs, storage_protocol.rs, detail_common.rs, detail_cpu_group.rs,
                         detail_device.rs, detail_overview.rs, detail_usb.rs, detail_storage.rs)
 │
 ├── assets/icon/       (icon.svg)

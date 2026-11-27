@@ -10,6 +10,7 @@ use core_rs::model::{HardwareModel, StorageDevice, StorageSmart};
 
 use super::detail_common::{clear, format_bytes, muted, opt};
 use super::nvme_health;
+use super::storage_protocol;
 
 pub fn build_page(container: &gtk::Box, model: &HardwareModel) {
     clear(container);
@@ -49,6 +50,7 @@ fn disk_card(disk: &StorageDevice, model: &HardwareModel) -> gtk::Box {
     header.add_css_class("metric-value");
     header.add_css_class("storage-title");
     card.append(&header);
+    storage_protocol::build(&card, disk, model);
 
     match &disk.smart {
         Some(smart) => smart_block(&card, smart),

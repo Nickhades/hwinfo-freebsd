@@ -39,6 +39,19 @@ pub struct StoragePartition {
     pub label: Option<String>,
 }
 
+/// 物理接口 / 总线 / 协议三层描述（best-effort，动态探测）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StorageInterface {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub physical: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transport: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
 /// 磁盘（名字来自 kern.disks，不硬编码 /dev/passX）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StorageDevice {
@@ -54,4 +67,7 @@ pub struct StorageDevice {
     /// SMART 不可用原因（降级说明，不影响设备展示）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub smart_note: Option<String>,
+    /// 物理接口 / 通道 / 协议（v3.3；如 USB → USB → BOT）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interface: Option<StorageInterface>,
 }

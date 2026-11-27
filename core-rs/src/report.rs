@@ -123,6 +123,17 @@ pub fn text(model: &HardwareModel) -> String {
             disk.driver.as_deref().unwrap_or("-"),
             disk.smart.is_some()
         ));
+        if let Some(interface) = &disk.interface {
+            out.push_str(&format!(
+                "  interface: {} | {} | {}\n",
+                interface.physical.as_deref().unwrap_or("-"),
+                interface.transport.as_deref().unwrap_or("-"),
+                interface.protocol.as_deref().unwrap_or("-")
+            ));
+            if let Some(note) = &interface.note {
+                out.push_str(&format!("  protocol note: {note}\n"));
+            }
+        }
         for partition in &disk.partitions {
             out.push_str(&format!(
                 "  {} {} {}\n",

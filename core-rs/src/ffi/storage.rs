@@ -5,7 +5,7 @@ use std::ffi::CString;
 use core_sys::bindings;
 
 use crate::error::{check, zero_detail, Error};
-use crate::model::StorageSmart;
+use crate::model::{StorageInterface, StorageSmart};
 
 fn opt_u32(value: u32) -> Option<u32> {
     (value != u32::MAX).then_some(value)
@@ -56,8 +56,14 @@ impl Drop for DiskArray {
     }
 }
 
-/// 枚举磁盘名（sysctl kern.disks）。
-pub(crate) fn enumerate() -> Result<Vec<String>, Error> {
+/// 一个磁盘的身份 + 协议栈信息。
+pub(crate) struct DiskInfo {
+    pub name: String,
+    pub interface: Option<StorageInterface>,
+}
+
+/// 枚举磁盘（sysctl kern.disks + C 侧 best-effort 协议字段）。
+pub(crate) fn enumerate() -> Result<Vec<DiskInfo>, Error> {
     let array = DiskArray::enumerate()?;
     let mut names = Vec::with_capacity(array.count);
     if array.items.is_null() || array.count == 0 {
@@ -70,9 +76,25 @@ pub(crate) fn enumerate() -> Result<Vec<String>, Error> {
         let name = unsafe { std::ffi::CStr::from_ptr(item.name.as_ptr()) }
             .to_string_lossy()
             .into_owned();
-        if !name.is_empty() {
-            names.push(name);
+        if name.is_empty() {
+            continue;
         }
+        let physical = c_array_name(&item.physical);
+        let transport = c_array_name(&item.transport);
+        let protocol = c_array_name(&item.protocol);
+        let note = c_array_name(&item.protocol_note);
+        let interface =
+            if physical.is_none() && transport.is_none() && protocol.is_none() && note.is_none() {
+                None
+            } else {
+                Some(StorageInterface {
+                    physical,
+                    transport,
+                    protocol,
+                    note,
+                })
+            };
+        names.push(DiskInfo { name, interface });
     }
     Ok(names)
 }
