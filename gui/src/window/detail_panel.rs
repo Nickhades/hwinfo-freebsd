@@ -6,6 +6,7 @@ use gtk4 as gtk;
 use core_rs::model::{HardwareModel, SensorKind};
 
 use super::tree_view::{RowData, RowKind};
+use crate::widgets::sensor_card::{sensor_card, SensorCard};
 use crate::widgets::smart_bar::smart_bar;
 
 fn clear(container: &gtk::Box) {
@@ -58,8 +59,40 @@ fn opt(value: &Option<String>) -> &str {
     value.as_deref().unwrap_or("-")
 }
 
+/// 传感器短名：CPU Core0 / AMD Core0 / ACPI tz0，兜底取名称最后两段。
+fn card_display(name: &str) -> String {
+    if let Some(core) = name
+        .strip_prefix("dev.cpu.")
+        .and_then(|rest| rest.strip_suffix(".temperature"))
+    {
+        return format!("CPU Core{core}");
+    }
+    if let Some(rest) = name.strip_prefix("dev.amdtemp.") {
+        if let Some(core) = rest.split('.').find_map(|part| part.strip_prefix("core")) {
+            return format!("AMD Core{core}");
+        }
+    }
+    if let Some(zone) = name
+        .strip_prefix("hw.acpi.thermal.")
+        .and_then(|rest| rest.split('.').next())
+    {
+        return format!("ACPI {zone}");
+    }
+    let trimmed = name.strip_suffix(".temperature").unwrap_or(name);
+    let mut tail: Vec<&str> = trimmed
+        .split('.')
+        .filter(|part| !part.is_empty())
+        .rev()
+        .take(2)
+        .collect();
+    tail.reverse();
+    tail.join(".")
+}
+
 /// 未选中设备时的系统总览。
-pub fn overview(container: &gtk::Box, model: &HardwareModel) {
+///
+/// 返回值为主窗口登记的实时刷新卡片（传感器全名 → 卡片）。
+pub fn overview(container: &gtk::Box, model: &HardwareModel) -> Vec<(String, SensorCard)> {
     clear(container);
     match &model.smbios {
         Some(smbios) => {
@@ -110,21 +143,38 @@ pub fn overview(container: &gtk::Box, model: &HardwareModel) {
         None => container.append(&title("SMBIOS 不可用")),
     }
 
+    // 传感器：最多 4 张半环温度卡片；读数由主窗口每 2 秒定时刷新。
     container.append(&section("传感器"));
     let temperatures: Vec<_> = model
         .sensors
         .iter()
         .filter(|sensor| sensor.kind == SensorKind::Temperature)
-        .take(6)
         .collect();
+    let mut cards = Vec::new();
     if temperatures.is_empty() {
         container.append(&line("sensors", "无可用读数"));
-    }
-    for sensor in temperatures {
-        container.append(&line(
-            sensor.name.split('.').nth(3).unwrap_or("temp"),
-            &format!("{:.2} °C · {}", sensor.value, opt(&sensor.label)),
-        ));
+    } else {
+        let flow = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .min_children_per_line(1)
+            .max_children_per_line(2)
+            .homogeneous(true)
+            .row_spacing(8)
+            .column_spacing(8)
+            .build();
+        for sensor in temperatures.iter().take(4) {
+            let display = card_display(&sensor.name);
+            let card = sensor_card(&sensor.name, &display, sensor.value);
+            flow.insert(&card.widget(), -1);
+            cards.push((sensor.name.clone(), card));
+        }
+        container.append(&flow);
+        if temperatures.len() > cards.len() {
+            container.append(&line(
+                "其余",
+                &format!("另有 {} 个温度读数未展示", temperatures.len() - cards.len()),
+            ));
+        }
     }
 
     container.append(&section("网络"));
@@ -156,6 +206,8 @@ pub fn overview(container: &gtk::Box, model: &HardwareModel) {
         "USB",
         &format!("{} 个设备（root 才可枚举）", model.usb_devices.len()),
     ));
+
+    cards
 }
 
 /// 选中设备/ USB 设备后的详情。

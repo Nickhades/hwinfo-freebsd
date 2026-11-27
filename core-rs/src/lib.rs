@@ -24,6 +24,6 @@ pub use model::{
     Depth, DeviceClass, DeviceInfo, HardwareModel, IpFamily, NetworkAddress, NetworkInterface,
     NetworkStats, NvmeControllerInfo, NvmeCriticalWarning, NvmeDevice, NvmeSmart, PciBar, PciInfo,
     PciLink, SensorKind, SensorReading, SmbiosBios, SmbiosBoard, SmbiosInfo, SmbiosMemory,
-    SmbiosSystem, UsbDevice,
+    SmbiosSystem, StorageDevice, StorageSmart, UsbDevice,
 };
 pub use tree::{Device, DeviceTree, OwnedDevice};

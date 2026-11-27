@@ -50,7 +50,7 @@ fn main() {
     // 3. 链接系统库：FreeBSD base 库无 .pc 文件，pkg-config 探测失败则回退到 -l。
     //    链接名：devinfo、geom、usb（源码即原 libusb20，BSD-2-Clause）；绝不链接 libpci（GPL）。
     //    注意：FreeBSD 无 librt，不得链接 rt。
-    let libs = ["libdevinfo", "libgeom", "usb"];
+    let libs = ["libdevinfo", "libgeom", "usb", "libcam"];
     for name in libs {
         if pkg_config::Config::new().probe(name).is_err() {
             println!("cargo:rustc-link-lib={}", name.trim_start_matches("lib"));

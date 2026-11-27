@@ -9,4 +9,5 @@ pub(crate) mod nvme;
 pub(crate) mod pci;
 pub(crate) mod sensors;
 pub(crate) mod smbios;
+pub(crate) mod storage;
 pub(crate) mod usb;

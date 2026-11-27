@@ -70,7 +70,7 @@ FreeBSD 15.2 原生硬件信息采集：C 核心碰硬件 → `hwinfo_core.h` �
 | 非 root 被拒 | `PCIOCREAD`(EPERM)、`/dev/nvme*`(0600 root:wheel)、`/dev/mem`(0640 root:kmem)、`/dev/xpt0`、libusb 枚举、CAM（以上均已经 root 侧验证可读） |
 | 链接名实测 | `-ldevinfo`、`-lgeom`、`-lusb` 可用；`-lusb20` **失败**；`-lpci` 不可用且 GPL |
 
-## 7. 当前进度（W1 + M2 + M3 + M5 + M6 已完成；M4 USB 已补，CAM SMART 待）
+## 7. 当前进度（W1 + M2 + M3 + M5 + M6 + M7 已完成；CAM 真机 SMART 待验证）
 
 ```text
 Cargo.toml                          # workspace: members = ["core-sys","core-rs","cli","gui"]；default-members 不含 gui
@@ -86,16 +86,18 @@ core-c/src/pci/{class_table,class_lookup,config_space,dispatch}.c
 core-c/src/nvme/{passthrough,identify_ctrl,identify_ns,smart,node_match}.c
 core-c/src/usb/{enumerate,descriptor}.c
 core-c/src/smbios/{entry,kenv,parse,type0_bios,type1_system,type2_board,type17_memory}.c
+core-c/src/storage/{enumerate,cam_smart}.c
 core-c/vendor/smbios-parser/                    # Apache-2.0，独立编译不套 -Werror
 core-sys/{Cargo.toml,build.rs,src/lib.rs}       # cc + bindgen
-core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme,smbios,usb}.rs,
+core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme,smbios,usb,storage}.rs,
              tree/{mod,device,owned,walk}.rs,
-             model/{mod,depth,device,sensor,net,pci,nvme,smbios,usb}.rs,
-             collector/{mod,sensors,net,smbios,usb}.rs}
-core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke}.rs
+             model/{mod,depth,device,sensor,net,pci,nvme,smbios,usb,storage}.rs,
+             collector/{mod,sensors,net,smbios,usb,storage}.rs}
+core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke,m7_smoke}.rs
 cli/src/{main.rs, output/{mod,text}.rs}
 gui/src/{main,app}.rs, window/{mod,tree_view,detail_panel}.rs,
-             theme/{mod,light,dark}.rs, icon/mod.rs, widgets/{mod,smart_bar}.rs}
+             theme/{mod,light,dark}.rs, icon/mod.rs,
+             widgets/{mod,smart_bar,sensor_card}.rs}
 assets/icon/icon.svg
 docs/screenshots/{gui-light,gui-dark}.png
 # build.rs 实测 link 行：-l static=hwinfo_core -l devinfo -l geom -l usb
@@ -206,6 +208,38 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - **测试**：`m6_smoke` 3 项（PCI 类名、USB root/非 root、懒加载 deep + NotFound）；全仓 **23 项全绿**
   （非 root），root 侧 m6_smoke 3/3；fmt/clippy（含 gui）通过。
 
+### M7（CAM SMART + USB 交叉匹配，已完成；真机 ATA 待验证）
+
+- **磁盘发现**：`storage/enumerate.c` 读 `sysctl kern.disks`（非 root 可用、动态、不硬编码
+  `/dev/passX`）；本机首行实测 `nda0`（只有 NVMe，无 SATA）。
+- **CAM SMART**：`storage/cam_smart.c` 用 **libcam**（BSD-2-Clause，`-lcam`）：
+  `cam_open_device("/dev/adaX|daX", O_RDONLY)` 内部经 CAMGETPASSTHRU 找 pass 设备；
+  先 `XPT_ATA_IO` + ATA SMART READ DATA（0xB0/0xD0），失败回退 SAT `ATA PASS-THROUGH(16)`
+  （0x85，PIO Data-In）；解析属性 5/9/194/197/198/199/233/241 原始值，未读到的置 `UINT32_MAX`。
+- **降级**：非 root → PERM；无 ATA/SAT（NVMe/USB 桥接盘）→ UNSUPPORTED；磁盘不存在 → NOT_FOUND。
+  ⚠️ **本机限制**：只有 NVMe（`nda0`），且本会话中 `/dev/pass0` 对 root 也返回 EPERM
+  （`dd if=/dev/pass0` 同样 EPERM，疑似环境/Capsicum 限制），因此 **SMART 属性解析未在真机
+  ATA 盘上验证**；root 下 `read_smart("nda0")` 返回 UNSUPPORTED/PERM，m7 仅断言“错误码明确 + 不崩溃”。
+  Rust 侧 `storage::read_smart(name)` 可单独调用，供有 SATA 盘的环境补测。
+- **USB 交叉匹配**：没有按建议改 C 侧 `void *usb_ext`，而是在 **model 层**实现
+  （`collector/usb.rs::match_to_devices`）：解析 devinfo 的 `pnpinfo` 的
+  `vendor=0x… product=0x…` 与 `location` 的 `bus=/devaddr=`，优先四元全匹配，否则 VID/PID 唯一回退；
+  匹配结果写进 `DeviceInfo.usb`（可选），无匹配保持 `None`。理由：避免改动 FFI 结构体生命周期/
+  clone/free 语义，C 侧数组已跨 FFI，匹配属解释层；若后续需要 C 侧 `hwinfo_device_get_usb_info()`
+  可再迁移（AGENTS §9 留项）。
+  实测 root：342 设备中 USB 节点匹配 **6 个**（如 uhub3 ↔ 0bda:5411 USB2.1 Hub，VERIFY pnpinfo
+  VID/PID 一致）；非 root 无枚举 → 不匹配。
+- **GUI 收尾**：`widgets/sensor_card.rs`（DrawingArea + cairo 半环温度仪表，0°–180°，
+  `accent` 主题取色 + <70/70–85/>85 三档、失败 fallback；2s 定时 `collector::sensors::collect()`
+  仅更新数值不重采）；状态栏“全量模式/受限模式（缺失 N 项）”+ GestureClick Popover 教 sudo；
+  5s `DeviceTree::walk` 计数做热插拔自动刷新。实测：8 核满载 2s 内 46.5→74.0°C 且变橙；
+  root 状态栏“全量模式 · 343 设备 · 18 传感器 · 4 网络接口 · 10 USB · LENOVO 83EG”。
+  已知债：`gui/src/window/mod.rs`(406 行)、`detail_panel.rs`(388 行) 超 250 行规范，待拆模块。
+- **测试**：`m7_smoke` 2 项（`kern.disks` + SMART 降级；USB 节点交叉匹配）；root 侧 2/2，
+  非 root 全仓 25 项全绿；fmt/clippy（全 workspace 含 gui）通过；C 侧 cam_smart/enumerate 已跑 ASan/UBSan。
+
+
+
 ### root 验收实测（2026-11-27，`sudo -n`）
 
 - **NVMe**：`nvmecontrol identify nvme0` OK（SAMSUNG MZVLB512HBJQ-000L2 / FW 3L1QEXF7 / NVMe 1.3.0）；
@@ -228,7 +262,9 @@ C1 `-lusb20`→`-lusb`；C2 删 libpci 改 `/dev/pci` ioctl；C3 GTK4 LGPL-2.1+ 
 1. **C4**：vendored `smbios-parser`（brunexgeek/smbios-parser，Apache-2.0）需验证支持 **SMBIOS 3.x 64-bit entry point**；非 root 走 kenv 摘要、全表走 `/dev/mem`(root)。
 2. ~~C10 root 验收~~ **已解除**（免密 sudo），验收数据见 §7；M3+ 可直接用 `sudo -n` 跑。
 3. ~~git init + LICENSE~~ **已完成**：main 分支首个提交；LICENSE = BSD-2-Clause；workspace 根沿用当前目录（SSOT 的 `hwinfo-freebsd/` 视为图示名）。
-4. **M6 已完成**（GUI + PCI 类名 + USB，测试累计 23 项全绿，见 §7）。剩余待补：
-   **CAM SMART**（`storage/cam_smart.c`，root ioctl，可与 CAM 拓扑一起）、
-   `usb/match.c`（libusb20 枚举与 libdevinfo 节点 VID/PID 交叉匹配）、
-   GUI 的 `widgets/{sensor_card,pci_badge}.rs` 细化与 USB 热插拔刷新。
+4. **M7 已完成**（CAM SMART + USB 交叉匹配，见 §7）。剩余待补：
+   - **真机 ATA SMART 验证**（需 SATA/SAS 盘；本机只有 NVMe）。root 下 `/dev/pass0` 本会话 EPERM，
+     也需在正常环境复查。
+   - 可选：把 USB 匹配迁移到 C 侧 `hwinfo_device_get_usb_info()`（当前为 model 层匹配）。
+   - GUI 两个文件超 250 行（`window/mod.rs` 406、`detail_panel.rs` 388），待拆分。
+   - `storage/geom_topology.c`（GEOM 拓扑）尚未实现，目前仅磁盘名 + SMART。

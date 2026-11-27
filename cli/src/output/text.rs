@@ -57,6 +57,7 @@ pub fn print_stats(model: &HardwareModel) {
     let addresses: usize = model.networks.iter().map(|net| net.addresses.len()).sum();
     println!("addresses={addresses}");
     println!("usb_devices={}", model.usb_devices.len());
+    println!("storage_devices={}", model.storage.len());
     println!(
         "deep.pci={}",
         model.devices.iter().filter(|d| d.pci.is_some()).count()
@@ -198,6 +199,47 @@ fn print_sensors(model: &HardwareModel) {
     println!("({} sensors)", model.sensors.len());
 }
 
+fn print_storage(model: &HardwareModel) {
+    if model.storage.is_empty() {
+        println!("(no disks found in device tree)");
+        return;
+    }
+    for disk in &model.storage {
+        match &disk.smart {
+            Some(smart) => {
+                let mut fields = Vec::new();
+                if let Some(temp) = smart.temperature_celsius {
+                    fields.push(format!("{temp}°C"));
+                }
+                if let Some(hours) = smart.power_on_hours {
+                    fields.push(format!("{hours}h"));
+                }
+                if let Some(realloc) = smart.reallocated_sectors {
+                    fields.push(format!("realloc={realloc}"));
+                }
+                if let Some(pending) = smart.pending_sectors {
+                    fields.push(format!("pending={pending}"));
+                }
+                if let Some(wear) = smart.wear_leveling {
+                    fields.push(format!("wear={wear}"));
+                }
+                println!(
+                    "{:<8} {:<6} SMART {}",
+                    disk.name,
+                    disk.driver.as_deref().unwrap_or("-"),
+                    fields.join(" · ")
+                );
+            }
+            None => println!(
+                "{:<8} {:<6} SMART 不可用：{}",
+                disk.name,
+                disk.driver.as_deref().unwrap_or("-"),
+                disk.smart_note.as_deref().unwrap_or("-")
+            ),
+        }
+    }
+}
+
 fn print_usb(model: &HardwareModel) {
     let header = format!(
         "{:<8} {:<7} {:<10} {:<8} {:<18} {}",
@@ -317,6 +359,9 @@ pub fn print(model: &HardwareModel, filter: Option<DeviceClass>, limit: usize) {
     println!();
     println!("== NETWORKS ==");
     print_networks(model);
+    println!();
+    println!("== STORAGE ==");
+    print_storage(model);
     println!();
     println!("== USB ==");
     print_usb(model);

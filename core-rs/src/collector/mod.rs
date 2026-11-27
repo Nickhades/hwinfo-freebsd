@@ -5,6 +5,7 @@
 pub mod net;
 pub mod sensors;
 pub mod smbios;
+pub mod storage;
 pub mod usb;
 
 use crate::error::Error;
@@ -80,12 +81,15 @@ fn collect_impl(tree: &DeviceTree, deep: bool) -> Result<HardwareModel, Error> {
     let networks = net::collect()?;
     let smbios = smbios::collect()?;
     let usb_devices = usb::collect()?;
+    usb::match_to_devices(&mut devices, &usb_devices);
+    let storage = storage::collect();
     Ok(HardwareModel::new(
         smbios,
         devices,
         sensor_readings,
         networks,
         usb_devices,
+        storage,
     ))
 }
 

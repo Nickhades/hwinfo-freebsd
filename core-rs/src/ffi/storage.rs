@@ -1,0 +1,78 @@
+//! ATA/SAT SMART：C 扁平结构 → 模型。
+
+use std::ffi::CString;
+
+use core_sys::bindings;
+
+use crate::error::{check, zero_detail, Error};
+use crate::model::StorageSmart;
+
+fn opt_u32(value: u32) -> Option<u32> {
+    (value != u32::MAX).then_some(value)
+}
+
+/// 读取指定磁盘的 SMART（设备名如 "ada0"/"da0"，不含 /dev/）。
+pub(crate) fn read_smart(name: &str) -> Result<StorageSmart, Error> {
+    let device = CString::new(name).map_err(|_| Error::NotFound(name.to_owned()))?;
+    // SAFETY: 输出结构只含整数，全零合法。
+    let mut raw: bindings::hwinfo_storage_smart_t = unsafe { std::mem::zeroed() };
+    let mut detail = zero_detail();
+    let rc = unsafe { bindings::hwinfo_storage_read_smart(device.as_ptr(), &mut raw, &mut detail) };
+    unsafe { check(rc, &detail)? };
+    Ok(StorageSmart {
+        supported: raw.supported != 0,
+        enabled: raw.enabled != 0,
+        temperature_celsius: (raw.has_temperature != 0).then_some(raw.temperature_celsius),
+        power_on_hours: opt_u32(raw.power_on_hours),
+        reallocated_sectors: opt_u32(raw.reallocated_sectors),
+        pending_sectors: opt_u32(raw.pending_sectors),
+        uncorrectable_sectors: opt_u32(raw.uncorrectable_sectors),
+        crc_errors: opt_u32(raw.crc_errors),
+        wear_leveling: opt_u32(raw.wear_leveling),
+    })
+}
+
+/// C 磁盘数组 RAII。
+struct DiskArray {
+    items: *mut bindings::hwinfo_storage_disk_t,
+    count: usize,
+}
+
+impl DiskArray {
+    fn enumerate() -> Result<Self, Error> {
+        let mut items: *mut bindings::hwinfo_storage_disk_t = std::ptr::null_mut();
+        let mut count: usize = 0;
+        let mut detail = zero_detail();
+        let rc = unsafe { bindings::hwinfo_storage_enumerate(&mut items, &mut count, &mut detail) };
+        unsafe { check(rc, &detail)? };
+        Ok(Self { items, count })
+    }
+}
+
+impl Drop for DiskArray {
+    fn drop(&mut self) {
+        // SAFETY: 唯一释放点。
+        unsafe { bindings::hwinfo_storage_free(self.items, self.count) };
+    }
+}
+
+/// 枚举磁盘名（sysctl kern.disks）。
+pub(crate) fn enumerate() -> Result<Vec<String>, Error> {
+    let array = DiskArray::enumerate()?;
+    let mut names = Vec::with_capacity(array.count);
+    if array.items.is_null() || array.count == 0 {
+        return Ok(names);
+    }
+    // SAFETY: C 分配了 count 个元素，Drop 前有效。
+    let slice = unsafe { std::slice::from_raw_parts(array.items, array.count) };
+    for item in slice {
+        // SAFETY: C 侧保证 NUL 结尾。
+        let name = unsafe { std::ffi::CStr::from_ptr(item.name.as_ptr()) }
+            .to_string_lossy()
+            .into_owned();
+        if !name.is_empty() {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}

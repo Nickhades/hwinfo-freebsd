@@ -7,7 +7,7 @@ use crate::error::Error;
 use crate::tree::Device;
 use crate::tree::DeviceClass as TreeDeviceClass;
 
-use super::{Depth, NvmeDevice, PciInfo};
+use super::{Depth, NvmeDevice, PciInfo, UsbDevice};
 
 /// 设备分类（serde 版本；与 `tree::DeviceClass` 一一对应）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -75,6 +75,9 @@ pub struct DeviceInfo {
     /// NVMe 深度信息（Identify + SMART；需要 root）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nvme: Option<NvmeDevice>,
+    /// 与设备树节点交叉匹配到的 USB 描述符（M7；仅 USB 设备，best-effort）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usb: Option<UsbDevice>,
     /// 深度采集降级说明（如“需要 root 权限”）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub depth_note: Option<String>,
@@ -100,6 +103,7 @@ impl DeviceInfo {
             pci_class_code,
             pci: None,
             nvme: None,
+            usb: None,
             depth_note: None,
             depth: Depth::Tree,
         })

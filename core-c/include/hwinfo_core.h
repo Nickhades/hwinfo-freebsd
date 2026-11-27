@@ -395,6 +395,48 @@ hwinfo_error_t hwinfo_nvme_read_smart(const hwinfo_device_t *dev,
                                       hwinfo_nvme_smart_t *out,
                                       hwinfo_error_detail_t *err);
 
+/* ================= 存储：ATA/SAT SMART（M7，需要 root） ================= */
+
+/*
+ * ATA SMART 属性原始值。未读到的属性保持 0xFFFFFFFF；
+ * temperature_celsius 仅在 has_temperature=1 时有效。
+ * SMART 读取走 libcam（BSD-2-Clause，链接 -lcam），内部用 CAMGETPASSTHRU
+ * 把 /dev/adaX（或 /dev/daX）映射到 pass 设备，不硬编码 pass 编号。
+ */
+typedef struct {
+    uint8_t  supported;            /* 1 = 成功读到 SMART 属性表 */
+    uint8_t  enabled;              /* 1 = SMART 已在设备上启用 */
+    uint8_t  has_temperature;
+    uint8_t  temperature_celsius;
+    uint8_t  _reserved[4];
+    uint32_t power_on_hours;       /* 属性 9 raw */
+    uint32_t reallocated_sectors;  /* 属性 5 raw */
+    uint32_t pending_sectors;      /* 属性 197 raw */
+    uint32_t uncorrectable_sectors;/* 属性 198 raw */
+    uint32_t crc_errors;           /* 属性 199 raw */
+    uint32_t wear_leveling;        /* 属性 233/241/177 raw（按顺序取第一个） */
+} hwinfo_storage_smart_t;
+
+/* 磁盘列表项（名字来自 kern.disks，动态发现）。 */
+typedef struct {
+    char name[32];
+} hwinfo_storage_disk_t;
+
+/* 枚举磁盘（sysctl kern.disks；非 root 可用）。C 分配数组 + 配套 free。 */
+hwinfo_error_t hwinfo_storage_enumerate(hwinfo_storage_disk_t **out_items,
+                                        size_t *out_count,
+                                        hwinfo_error_detail_t *err);
+void hwinfo_storage_free(hwinfo_storage_disk_t *items, size_t count);
+
+/*
+ * 读取指定磁盘（如 "ada0" / "da0"，不含 /dev/ 前缀）的 ATA SMART。
+ * 非 root → HWINFO_ERR_PERM；设备不存在 → HWINFO_ERR_NOT_FOUND；
+ * ATA 与 SAT 回退都不支持（如 USB 桥接盘）→ HWINFO_ERR_UNSUPPORTED。
+ */
+hwinfo_error_t hwinfo_storage_read_smart(const char *device_name,
+                                         hwinfo_storage_smart_t *out,
+                                         hwinfo_error_detail_t *err);
+
 #ifdef __cplusplus
 }
 #endif

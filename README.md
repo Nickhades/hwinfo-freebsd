@@ -5,11 +5,11 @@
 
 ## 当前状态
 
-**W1 + M2 + M3 + M5 + M6 已完成**：FFI 契约（ABI v1：设备树 + 传感器/网络/PCI/NVMe/SMBIOS/USB）、
-`core-sys`、`core-c`（树 / 传感器 / 网络 / PCI 类名 + 配置空间 / NVMe SMART / SMBIOS / USB 枚举）、
-`core-rs` 安全封装、CLI（text/json，SMBIOS 面板置顶 + USB + `== DEEP ==`）、GTK4 GUI
-（ColumnView 虚拟化列表 + 按需深度加载 + 浅/暗双主题 + SVG 图标 + 刷新），23 项测试全绿。
-剩余：**CAM SMART**、USB 与设备树交叉匹配、GUI 细节控件。
+**W1 + M2 + M3 + M5 + M6 + M7 已完成**：FFI 契约（ABI v1：设备树 + 传感器/网络/PCI/NVMe/SMBIOS/USB/存储）、
+`core-sys`、`core-c`（树 / 传感器 / 网络 / PCI / NVMe / SMBIOS / USB / CAM SMART）、`core-rs` 安全封装、
+CLI（text/json，SMBIOS 置顶 + STORAGE/USB + `== DEEP ==`）、GTK4 GUI（ColumnView 虚拟化 +
+按需深度加载 + 浅/暗双主题 + SVG 图标 + 刷新），25 项测试全绿。
+剩余：真机 ATA SMART 验证（本机只有 NVMe）、GEOM 拓扑、GUI 细节控件。
 
 GUI 截图：[浅色](docs/screenshots/gui-light.png) / [暗色](docs/screenshots/gui-dark.png)。
 
@@ -30,7 +30,7 @@ GUI 截图：[浅色](docs/screenshots/gui-light.png) / [暗色](docs/screenshot
 cargo build                          # 默认成员：core-sys/core-rs/cli（GUI 需显式构建）
 cargo test --workspace
 cargo run -p cli -- --stats          # 分类统计
-cargo run -p cli -- --format json    # 完整 JSON（devices + sensors + networks + usb_devices）
+cargo run -p cli -- --format json    # 完整 JSON（devices + sensors + networks + usb_devices + storage）
 
 # GTK4 GUI（需要 gtk4 开发包；本机 4.22.5）
 cargo build -p gui
@@ -39,7 +39,9 @@ HWINFO_THEME=dark cargo run -p gui   # 暗色启动
 ```
 
 GUI 交互：左侧设备树（`ColumnView` 虚拟化），点击 PCI 设备才在后台按需读取配置空间/NVMe SMART
-（非 root 显示黄色降级提示条）；右上“系统”回到 SMBIOS/传感器/网络总览；刷新按钮重新采集。
+（非 root 显示黄色降级提示条）；右侧总览含半环温度仪表卡（2s 实时刷新）、SMBIOS/传感器/网络/统计；
+状态栏显示“全量模式”或“受限模式（缺失 N 项）”，点击提示如何用 `sudo` 获取完整深度；
+右上“系统”回到总览；刷新按钮重新采集；5s 热插拔侦测（设备数变化自动重采）。
 
 ## 许可证与合规
 

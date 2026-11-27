@@ -493,6 +493,48 @@ hwinfo_error_t hwinfo_nvme_read_smart(const hwinfo_device_t *dev,
                                       hwinfo_nvme_smart_t *out,
                                       hwinfo_error_detail_t *err);
 
+/* ================= 存储：ATA/SAT SMART（M7，需要 root） ================= */
+
+/*
+ * ATA SMART 属性原始值。未读到的属性保持 0xFFFFFFFF；
+ * temperature_celsius 仅在 has_temperature=1 时有效。
+ * SMART 读取走 libcam（BSD-2-Clause，链接 -lcam），内部用 CAMGETPASSTHRU
+ * 把 /dev/adaX（或 /dev/daX）映射到 pass 设备，不硬编码 pass 编号。
+ */
+typedef struct {
+    uint8_t  supported;            /* 1 = 成功读到 SMART 属性表 */
+    uint8_t  enabled;              /* 1 = SMART 已在设备上启用 */
+    uint8_t  has_temperature;
+    uint8_t  temperature_celsius;
+    uint8_t  _reserved[4];
+    uint32_t power_on_hours;       /* 属性 9 raw */
+    uint32_t reallocated_sectors;  /* 属性 5 raw */
+    uint32_t pending_sectors;      /* 属性 197 raw */
+    uint32_t uncorrectable_sectors;/* 属性 198 raw */
+    uint32_t crc_errors;           /* 属性 199 raw */
+    uint32_t wear_leveling;        /* 属性 233/241/177 raw（按顺序取第一个） */
+} hwinfo_storage_smart_t;
+
+/* 磁盘列表项（名字来自 kern.disks，动态发现）。 */
+typedef struct {
+    char name[32];
+} hwinfo_storage_disk_t;
+
+/* 枚举磁盘（sysctl kern.disks；非 root 可用）。C 分配数组 + 配套 free。 */
+hwinfo_error_t hwinfo_storage_enumerate(hwinfo_storage_disk_t **out_items,
+                                        size_t *out_count,
+                                        hwinfo_error_detail_t *err);
+void hwinfo_storage_free(hwinfo_storage_disk_t *items, size_t count);
+
+/*
+ * 读取指定磁盘（如 "ada0" / "da0"，不含 /dev/ 前缀）的 ATA SMART。
+ * 非 root → HWINFO_ERR_PERM；设备不存在 → HWINFO_ERR_NOT_FOUND；
+ * ATA 与 SAT 回退都不支持（如 USB 桥接盘）→ HWINFO_ERR_UNSUPPORTED。
+ */
+hwinfo_error_t hwinfo_storage_read_smart(const char *device_name,
+                                         hwinfo_storage_smart_t *out,
+                                         hwinfo_error_detail_t *err);
+
 #ifdef __cplusplus
 }
 #endif
@@ -516,7 +558,7 @@ hwinfo_error_t hwinfo_nvme_read_smart(const hwinfo_device_t *dev,
 | `sensors/` | sysctl 递归扫描 | `common/` | `scan.c`、`temp.c`、`volt.c`、`fan.c` |
 | `smbios/` | kenv 摘要 + 入口/全表解析、各 Type 提取 | `common/`、`vendor/smbios-parser` | `entry.c`、`kenv.c`、`parse.c`、`type*.c` |
 | `net/` | 网络接口枚举与统计 | `common/` | `ifaddrs.c`、`addr.c`、`stats.c` |
-| `storage/` | GEOM 拓扑、CAM SMART | `common/` | `geom_topology.c`、`cam_smart.c` |
+| `storage/` | 磁盘枚举（`kern.disks`）、ATA/SAT SMART | `common/`、libcam | `enumerate.c`、`cam_smart.c` |
 
 **边界规则**：`tree/` 是唯一知道设备树结构的目录；其他采集器只接收不透明 `hwinfo_device_t` 句柄，不直接访问 `devinfo` 内部结构。`pci/class_table.c` 与 `pci/class_lookup.c` 分离——前者是数据表（随规范更新），后者是算法（几乎不变）。
 
@@ -580,7 +622,7 @@ void hwinfo_device_free(hwinfo_device_t *dev) {
 | **SMBIOS**（`smbios/`） | 源码集成 `smbios-parser`（Apache 2.0，vendored 于 `core-c/vendor/`） | **双路径**：非 root 读 kenv 摘要（`smbios.system.maker` 等）；root 读 `/dev/mem` 的 v3 `_SM3_` entry（优先 `hint.smbios.0.mem`）或旧地址扫描 `_SM_`（0xF0000–0xFFFFF，兼容 v2）；只提取 Type 0/1/2/17，4096+ 字节结构不跨 FFI，C 只回传扁平结构；vendor 独立编译、**不套 `-Werror`**、不进 `hwinfo_core.h`；含 1 处本地 UB 补丁（`read_uint32/64` 先移位后转类型）；不链接 `dmidecode`（GPL）。 |
 | **PCI 配置空间**（`pci/config_space.c`） | ioctl(`/dev/pci`)（包含 `<sys/pciio.h>`） | fd 必须 **O_RDWR**（实测 O_RDONLY 即使 root 也 EPERM）；BAR 按 header type 解码（type0=6、type1=2），不做写探测；PCIe Link Status 从 capability 链（ID=0x10）读取，带边界与回环保护；**绝对不链接 libpci (GPL)**；`class_table.c`/`class_lookup.c` 已实现（24-bit 精确 → Base Class 回退，C 侧 `hwinfo_pci_info_t.class_name` 直接回传，GUI/CLI 共用）。 |
 | **网络**（`net/`） | `getifaddrs(3)` + `if_data` | 接口名/MAC/MTU/UP·RUNNING/IP 地址；收发统计取 AF_LINK 条目的 `if_data`（不按驱动硬编码 `dev.<drv>.0.stats.*`）；C 侧解析完 sockaddr，Rust 不接触底层结构 |
-| **存储**（`storage/`） | CAM ioctl + `libgeom` | SATA/SAS SMART、GEOM 拓扑 |
+| **存储**（`storage/`） | libcam（BSD-2-Clause，链接 `-lcam`）+ `sysctl kern.disks` | 磁盘名来自 `kern.disks`（动态、非 root 可用），**不硬编码 /dev/passX**；`cam_open_device()` 内部走 CAMGETPASSTHRU 映射到 pass 设备；先发 `XPT_ATA_IO` + ATA SMART READ DATA（0xB0/0xD0），失败回退 SAT `ATA PASS-THROUGH(16)`；属性 5/9/194/197/198/199/233/241 原始值回传；非 root → PERM，无 ATA/SAT → UNSUPPORTED。本机只有 NVMe（`nda0`），SMART 走 NVMe 页；USB 桥接盘 SAT 未实测。 |
 
 ### 4.5 C 侧测试
 
@@ -668,6 +710,9 @@ impl OwnedDevice {
 - M6 实现：左侧 `gtk::ColumnView` + `gio::ListStore`（虚拟化，300+ 设备流畅），右侧详情按需渲染；
   首屏只跑 `collector::collect_base()`，选中 PCI 设备后才在后台线程 `collect_device_deep(name)`
   （`async-channel` 回主线程）；`HWINFO_THEME=dark` 可强制暗色启动；耗时操作全部在后台线程。
+- GUI 收尾（M7）：`widgets/sensor_card.rs` 用 `DrawingArea` + cairo 画 0°–180° 半环温度仪表
+  （主题取色 `accent`，<70/70–85/>85 三档配色），2s 定时刷新；状态栏显示“全量模式”或
+  “受限模式（缺失 N 项）”，点击弹 Popover 提示 `sudo`；5s 定时用 `DeviceTree::walk` 计数做热插拔侦测。
 
 ---
 
@@ -701,7 +746,7 @@ hwinfo-freebsd/
 │   │   ├── sensors/   (scan.c, temp.c, volt.c, fan.c, describe.c)
 │   │   ├── smbios/    (entry.c, kenv.c, parse.c, type0_bios.c, type1_system.c, type2_board.c, type17_memory.c)
 │   │   ├── net/       (ifaddrs.c, addr.c, stats.c)
-│   │   └── storage/   (geom_topology.c, cam_smart.c)
+│   │   └── storage/   (enumerate.c, cam_smart.c)
 │   ├── vendor/smbios-parser/          # 源码集成，保留 Apache 2.0 声明
 │   └── tests/         (test_classify.c, test_device_clone.c, test_class_table.c, test_error.c)
 │
@@ -710,11 +755,11 @@ hwinfo-freebsd/
 │   ├── lib.rs
 │   ├── error/         (mod.rs, display.rs)
 │   ├── tree/          (mod.rs, walk.rs, device.rs, owned.rs)
-│   ├── ffi/           (mod.rs, sensors.rs, net.rs, pci.rs, nvme.rs, smbios.rs, usb.rs)
-│   ├── model/         (mod.rs, device.rs, pci.rs, nvme.rs, usb.rs, sensor.rs, net.rs, smbios.rs, depth.rs)
-│   ├── collector/     (mod.rs, sensors.rs, net.rs, smbios.rs, usb.rs)
+│   ├── ffi/           (mod.rs, sensors.rs, net.rs, pci.rs, nvme.rs, smbios.rs, usb.rs, storage.rs)
+│   ├── model/         (mod.rs, device.rs, pci.rs, nvme.rs, usb.rs, sensor.rs, net.rs, smbios.rs, storage.rs, depth.rs)
+│   ├── collector/     (mod.rs, sensors.rs, net.rs, smbios.rs, usb.rs, storage.rs)
 │   └── util/          (str.rs)
-├── core-rs/tests/     (ffi_smoke.rs, classify.rs, m2_smoke.rs, m3_smoke.rs, m5_smoke.rs, m6_smoke.rs)
+├── core-rs/tests/     (ffi_smoke.rs, classify.rs, m2_smoke.rs, m3_smoke.rs, m5_smoke.rs, m6_smoke.rs, m7_smoke.rs)
 │
 ├── cli/src/           (main.rs, output/{mod,text,json}.rs, theme.rs)
 ├── cli/tests/         (degrade_nonroot.rs)
@@ -723,7 +768,7 @@ hwinfo-freebsd/
 │   ├── window/        (mod.rs, tree_view.rs, detail_panel.rs)
 │   ├── theme/         (mod.rs, light.rs, dark.rs)
 │   ├── icon/          (mod.rs)
-│   └── widgets/       (mod.rs, smart_bar.rs)   # sensor_card/pci_badge 待 GUI 迭代补
+│   └── widgets/       (mod.rs, smart_bar.rs, sensor_card.rs)   # pci_badge 待补
 │
 ├── assets/icon/       (icon.svg)
 ├── assets/palette.csv
@@ -846,6 +891,7 @@ cargo build --release -p cli -p gui
 | **M3 冒烟** | 非 root 时 PCI/NVMe 深度降级为 depth_note；root 时 PCI vendor/BAR 与 `pciconf -l -b` 对拍、NVMe 温度/磨损与 `nvmecontrol logpage -p 2` 对拍 | `core-rs/tests/m3_smoke.rs` |
 | **M5 冒烟** | kenv 摘要与模型逐字段一致；root 下全表解析成功、Type 17 至少一根已安装内存且总容量与 `kenv smbios.memory.enabled`（KB）一致；非 root 降级为摘要 + note | `core-rs/tests/m5_smoke.rs` |
 | **M6 冒烟** | PCI 类名命中映射表（Host bridge / VGA / NVMe）；root 下 USB 枚举非空且 hub/真实设备分类正确、非 hub VID/PID 非零；非 root 空列表不报错；`collect_device_deep` 懒加载 root/非 root 双路径 + NotFound | `core-rs/tests/m6_smoke.rs` |
+| **M7 冒烟** | `kern.disks` 发现磁盘（本机 nda0）；SMART 非 root 降级 PERM/UNSUPPORTED、root 下错误码明确且不崩溃；USB 设备树交叉匹配（root ≥1 节点 VID/PID 与 pnpinfo 回对，非 root 为空） | `core-rs/tests/m7_smoke.rs` |
 
 ---
 
@@ -856,6 +902,7 @@ cargo build --release -p cli -p gui
 | `libdevinfo` | BSD | ✅ 直接链接 |
 | `libusb`（FreeBSD base，源码即原 libusb20，链接 `-lusb`） | BSD-2-Clause | ✅ 直接链接 |
 | `libgeom` | BSD | ✅ 直接链接 |
+| `libcam` | BSD-2-Clause | ✅ 直接链接（CAM CCB / pass 设备，BSD base） |
 | `smbios-parser` | Apache 2.0 | ✅ 已 vendored（保留版权声明；含 1 处本地 UB 补丁，见 `core-c/vendor/smbios-parser/README-INTEGRATION.md`），独立编译不参与 `-Werror` |
 | gtk4-rs | MIT | ✅ 直接链接 |
 | GTK4 运行时 | LGPL-2.1+ | ✅ 动态链接（无 BSD 等价物） |
@@ -872,7 +919,7 @@ cargo build --release -p cli -p gui
 | **第 1 周** | `common/`、`tree/`、`core-sys/`、`core-rs/tree/` | 仓库结构；`hwinfo_core.h` 初版；`device_tree.c` 最小版（遍历打印设备名）；`core-sys`/`core-rs` 骨架编译通过 | `DeviceTree::walk` 能输出设备列表，bindgen 绑定正确 | 否 |
 | **第 2 周** | `tree/classify_*.c`、`pci/class_table.c`、`pci/class_lookup.c` | 加入 PCI/USB/CPU 分类；`DeviceTree::walk` 安全封装；首个集成测试验证分类结果 | 分类测试通过；ASan 下无内存错误 | 否 |
 | **第 3 周** | `sensors/`、`net/`、`core-rs/ffi/`、`core-rs/collector/{sensors,net}.rs` | M2：传感器 + 网络接口（sysctl 树枚举 + getifaddrs；C 数组 + 配套 free） | 传感器覆盖 `acpi_thermal`/`amdtemp`（AMD）/`coretemp`（Intel）且温度合法；getifaddrs 枚举全部接口并带 IP/MAC/统计 | 否（纯 sysctl/getifaddrs） |
-| **后续** | `nvme/`、`usb/`、`smbios/`、`storage/`、`gui/` | M3 PCI 深度 + NVMe SMART；M4 USB 枚举 + CAM SMART；M5 SMBIOS；M6 GUI + 双主题 + 降级 | 按里程碑验收 | M3：PCI 配置空间、NVMe SMART **是**；M4：USB 描述符 **是**（root 11 设备）、CAM SMART **待**；M5：SMBIOS 全表 **是**；M6：GUI **是**（ColumnView + 懒加载 + 双主题，非 root 深度降级） |
+| **后续** | `nvme/`、`usb/`、`smbios/`、`storage/`、`gui/` | M3 PCI 深度 + NVMe SMART；M4 USB 枚举 + CAM SMART；M5 SMBIOS；M6 GUI + 双主题 + 降级 | 按里程碑验收 | M3：PCI 配置空间、NVMe SMART **是**；M4：USB 描述符 **是**（root 11 设备）、CAM SMART **已实现**（本机无 ATA 盘，仅验证降级路径）；M5：SMBIOS 全表 **是**；M6：GUI **是**（ColumnView + 懒加载 + 双主题，非 root 深度降级） |
 
 **第 1 周优先验证 FFI 边界**：先实现最简单的 `hwinfo_tree_walk` 与设备名访问器，确认 bindgen 绑定、回调、字符串转换全部正确，再扩展 C 模块。
 

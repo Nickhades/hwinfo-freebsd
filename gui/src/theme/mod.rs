@@ -70,6 +70,7 @@ columnview row, listview row { background-color: transparent; color: @fg-primary
 columnview row:selected, listview row:selected { background-color: alpha(@accent, 0.18); color: @fg-primary; }
 .panel { background-color: @bg-panel; }
 .detail-panel { background-color: @bg-panel; padding: 14px; }
+.sensor-card { background-color: alpha(@accent, 0.06); border-radius: 10px; }
 .title { font-weight: bold; font-size: 16px; }
 .subtitle { color: @fg-dim; font-size: 12px; }
 .field-name { color: @fg-dim; font-size: 12px; }

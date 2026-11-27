@@ -104,6 +104,11 @@ impl Error {
     pub fn is_perm(&self) -> bool {
         matches!(self, Self::C(err) if err.code == ErrorCode::Perm)
     }
+
+    /// C 侧返回“硬件/内核不支持”时用于降级判断。
+    pub fn is_unsupported(&self) -> bool {
+        matches!(self, Self::C(err) if err.code == ErrorCode::Unsupported)
+    }
 }
 
 /// 零初始化的错误详情，供输出参数使用。
