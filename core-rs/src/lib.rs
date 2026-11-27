@@ -1,0 +1,20 @@
+//! core-rs — `hwinfo_core.h` 之上的安全 Rust 封装层。
+//!
+//! 分层规则（SSOT §5.1）：
+//! - `error/`：C 错误码 → Rust `Error`，实现 `Display` / `std::error::Error`；
+//! - `tree/`：`DeviceTree`、`Device<'a>`（借用视图）、`OwnedDevice`（RAII 深拷贝）；
+//! - `model/`：`DeviceInfo` / `HardwareModel`（serde 可序列化），不依赖 collector；
+//! - `collector/`：调度与域采集封装；
+//! - `util/`：`hwinfo_str_t` → `&str` 的唯一 unsafe 边界。
+//!
+//! `unsafe` 只允许出现在 `util/str.rs` 与 `tree/` 的边界模块，对外只暴露 safe 函数。
+
+pub mod collector;
+pub mod error;
+pub mod model;
+pub mod tree;
+pub mod util;
+
+pub use error::{CError, Error, ErrorCode};
+pub use model::{Depth, DeviceClass, DeviceInfo, HardwareModel};
+pub use tree::{Device, DeviceTree, OwnedDevice};

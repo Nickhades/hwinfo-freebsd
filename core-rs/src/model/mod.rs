@@ -1,0 +1,44 @@
+//! 数据模型（serde 可序列化；不依赖 collector，可独立序列化）。
+
+mod depth;
+mod device;
+
+pub use depth::Depth;
+pub use device::{DeviceClass, DeviceInfo};
+
+use serde::{Deserialize, Serialize};
+
+/// 一次采集得到的硬件属性矩阵。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HardwareModel {
+    /// 模型结构版本（与 FFI ABI 版本独立）。
+    pub schema_version: u32,
+    pub devices: Vec<DeviceInfo>,
+}
+
+impl HardwareModel {
+    pub const SCHEMA_VERSION: u32 = 1;
+
+    pub fn new(devices: Vec<DeviceInfo>) -> Self {
+        Self {
+            schema_version: Self::SCHEMA_VERSION,
+            devices,
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.devices.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.devices.is_empty()
+    }
+
+    /// 指定分类的设备计数。
+    pub fn count(&self, class: DeviceClass) -> usize {
+        self.devices
+            .iter()
+            .filter(|device| device.class == class)
+            .count()
+    }
+}

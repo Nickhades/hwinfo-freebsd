@@ -5,10 +5,6 @@ edition = "2021"
 publish = false
 description = "FreeBSD hwinfo C 核心的 bindgen 绑定层（生成代码，不手改）"
 
-[lib]
-name = "hwinfo_core_sys"
-path = "src/lib.rs"
-
 [build-dependencies]
 bindgen = "0.73"
 cc = "1"

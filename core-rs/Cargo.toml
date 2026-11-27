@@ -1,0 +1,10 @@
+[package]
+name = "core-rs"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "FreeBSD hwinfo 安全 Rust 封装层（唯一信任边界之上）"
+
+[dependencies]
+core-sys = { path = "../core-sys" }
+serde = { version = "1", features = ["derive"] }

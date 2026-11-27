@@ -5,8 +5,9 @@
 
 ## 当前状态
 
-W1：FFI 契约（ABI v1）、`core-sys` 构建、C 核心树层（walk/clone/classify）已完成并通过验证；
-Rust 安全封装（`core-rs`）、CLI、`ffi_smoke` 进行中。
+**W1 已完成**：`hwinfo_core.h` ABI v1、`core-sys`（C 核心 + bindgen）、`core-c` 树层
+（递归 walk / clone / PCI·CPU·USB 分类）、`core-rs` 安全封装、CLI（text/json）、
+`ffi_smoke` 共 11 项测试全部通过。下一步：**M2 传感器 + 网络（getifaddrs）**。
 
 ## 文档
 

@@ -71,25 +71,43 @@ FreeBSD 15.2 原生硬件信息采集：C 核心碰硬件 → `hwinfo_core.h` �
 ## 7. 当前进度（W1：FFI 骨架 + C 核心树层）
 
 ```text
-Cargo.toml                          # workspace: members = ["core-sys"]
+Cargo.toml                          # workspace: members = ["core-sys","core-rs","cli"]
 .cargo/config.toml                  # LIBCLANG_PATH=/usr/local/llvm19/lib
-.gitignore
-core-c/include/hwinfo_core.h        # ABI v1 定稿（desc 访问器/空串/提前停止契约）
-core-c/include/internal/hwinfo_common.h
-core-c/include/internal/hwinfo_tree.h
+.gitignore / LICENSE(BSD-2-Clause) / README.md
+core-c/include/hwinfo_core.h        # ABI v1 定稿
+core-c/include/internal/{hwinfo_common,hwinfo_tree}.h
 core-c/src/common/{abi,error,str}.c
 core-c/src/tree/{walk,device,classify,classify_pci,classify_cpu,classify_usb}.c
-core-sys/{Cargo.toml,build.rs,src/lib.rs}
+core-sys/{Cargo.toml,build.rs,src/lib.rs}       # cc + bindgen
+core-rs/src/{lib.rs, error/{mod,display}.rs, util/str.rs,
+             tree/{mod,device,owned,walk}.rs, model/{mod,depth,device}.rs,
+             collector/mod.rs}
+core-rs/tests/ffi_smoke.rs
+cli/src/{main.rs, output/{mod,text}.rs}
 # build.rs 实测 link 行：-l static=hwinfo_core -l devinfo -l geom -l usb
 ```
 
-已验证（本机 FreeBSD 15.2-BETA3，ASan+UBSan 全绿）：
-- 递归遍历 340 设备；**PCI=41（与 `pciconf -l` 完全一致）、USB=12、CPU=16、空名设备=111**；
+W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验证（本机 FreeBSD 15.2-BETA3，ASan+UBSan 全绿）：
+- 递归遍历 **340→342 设备**（342 = 340 + `kldload amdtemp` 新增的 2 个传感器节点；
+  设备数随已加载模块变化，测试阈值用 `>=300`）；**PCI=41（与 `pciconf -l` 完全一致）、USB=12、CPU=16、空名设备=111**；
 - clone 深拷贝在 `devinfo_free()` 之后字符串仍有效（name/desc 长度和一致，无 UAF）；
 - 提前停止（非零 + 未填 err → `HWINFO_OK`）与错误传播（非零 + 填 err → 该错误码）通过；`err=NULL`、非法参数、`clone(NULL)` 均通过；
 - 头文件独立 `cc -std=c11 -Wall -Wextra -Werror -pedantic` 编译通过；
 - `cargo build -p core-sys`（clang 21 `-Werror` + bindgen 0.73.2/libclang19）、`cargo test` 2/2、fmt/clippy 全绿；
 - 已修 bug：`strstr("class=0x")` 曾误匹配 USB 的 `devclass=0x09`（6 台 USB 误判 PCI），改为 token 边界匹配后 PCI=41。
+
+### core-rs / CLI（按用户 5 点设计落实）
+
+- `Device<'a>` 零拷贝借用：访问器返回 `Option<&'a str>`，空串/缺失 → `None`，非法 UTF-8 → `None`，**绝不 panic**；
+  跨作用域/跨线程必须 `OwnedDevice::clone_from()`。
+- 回调桥：泛型 trampoline + `WalkCtx<F>`（userdata 原样往返），**panic 用 `catch_unwind` 拦截**，
+  转为 `Error::VisitorPanicked`，不跨越 FFI 边界；返回 `false` = 正常提前停止（`Ok(())`）。
+- `OwnedDevice`: `unsafe impl Send`（完整深拷贝、唯一所有权），**不实现 Sync**；`Device`/`DeviceTree` 均 `!Send + !Sync`。
+- `DeviceTree::new()` 先做 ABI 校验（运行期 == 编译期），不匹配返回 `Error::AbiMismatch`。
+- **新发现（并发死坑）**：`devinfo_init/free` 是**进程级全局快照**，多线程并发 `walk` 实测 SIGSEGV；
+  `core-rs` 已加进程级 `WALK_LOCK` 串行化（并文档禁止在回调里重入 `walk`）。
+- CLI：`hwinfo --stats | --class pci|usb|cpu --limit N | --format text|json`；
+  实测 `devices=342 pci=41 usb=12 cpu=16`，`ffi_smoke` 6 项 + 单测 3 项 + core-sys 2 项全部通过。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 
@@ -113,5 +131,6 @@ C1 `-lusb20`→`-lusb`；C2 删 libpci 改 `/dev/pci` ioctl；C3 GTK4 LGPL-2.1+ 
 1. **C4**：vendored `smbios-parser`（brunexgeek/smbios-parser，Apache-2.0）需验证支持 **SMBIOS 3.x 64-bit entry point**；非 root 走 kenv 摘要、全表走 `/dev/mem`(root)。
 2. ~~C10 root 验收~~ **已解除**（免密 sudo），验收数据见 §7；M3+ 可直接用 `sudo -n` 跑。
 3. ~~git init + LICENSE~~ **已完成**：main 分支首个提交；LICENSE = BSD-2-Clause；workspace 根沿用当前目录（SSOT 的 `hwinfo-freebsd/` 视为图示名）。
-4. 下一步（W1 收尾）：`core-rs/{error,tree,util,model}` → CLI 最小 text 输出 → `core-rs/tests/ffi_smoke.rs`
-   断言 340 设备 / PCI 41 / CPU 16；然后进入 M3（PCI 配置空间 + NVMe SMART，root 可测）。
+4. **W1 收尾已完成**（core-rs + CLI + ffi_smoke，测试 11 项全绿，见 §7）。下一步 M2：
+   `sensors/`（sysctl 递归扫描，本机可测 `hw.acpi.thermal.*` / `dev.cpu.*.temperature` / `dev.amdtemp.*`）
+   + `net/`（getifaddrs）；随后 M3（PCI 配置空间 + NVMe SMART，root 可测，参考值见 §7）。

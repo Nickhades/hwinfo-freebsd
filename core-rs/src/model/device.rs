@@ -1,0 +1,95 @@
+//! 单设备的数据模型（字段全部 owned，可序列化、可跨线程）。
+
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+use crate::error::Error;
+use crate::tree::Device;
+use crate::tree::DeviceClass as TreeDeviceClass;
+
+use super::Depth;
+
+/// 设备分类（serde 版本；与 `tree::DeviceClass` 一一对应）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceClass {
+    Unknown,
+    Pci,
+    Usb,
+    Cpu,
+    Storage,
+}
+
+impl DeviceClass {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Pci => "pci",
+            Self::Usb => "usb",
+            Self::Cpu => "cpu",
+            Self::Storage => "storage",
+        }
+    }
+}
+
+impl From<TreeDeviceClass> for DeviceClass {
+    fn from(class: TreeDeviceClass) -> Self {
+        match class {
+            TreeDeviceClass::Unknown => Self::Unknown,
+            TreeDeviceClass::Pci => Self::Pci,
+            TreeDeviceClass::Usb => Self::Usb,
+            TreeDeviceClass::Cpu => Self::Cpu,
+            TreeDeviceClass::Storage => Self::Storage,
+        }
+    }
+}
+
+impl fmt::Display for DeviceClass {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// 单设备信息。
+///
+/// 注意：C 侧空串/缺失统一映射为 `None`（见 `util::str`），而非 `Some("")`。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeviceInfo {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pnpinfo: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    pub class: DeviceClass,
+    /// 24-bit PCI Class Code（仅 PCI 设备）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pci_class_code: Option<u32>,
+    pub depth: Depth,
+}
+
+impl DeviceInfo {
+    /// 从 C 借用视图构造 owned 模型（拷贝所有字符串）。
+    pub fn from_device(device: &Device<'_>) -> Result<Self, Error> {
+        let class = device.class();
+        let pci_class_code = if class == TreeDeviceClass::Pci {
+            device.pci_class_code().ok()
+        } else {
+            None
+        };
+        Ok(Self {
+            name: device.name().map(str::to_owned),
+            driver: device.driver().map(str::to_owned),
+            desc: device.desc().map(str::to_owned),
+            pnpinfo: device.pnpinfo().map(str::to_owned),
+            location: device.location().map(str::to_owned),
+            class: class.into(),
+            pci_class_code,
+            depth: Depth::Tree,
+        })
+    }
+}
