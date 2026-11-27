@@ -8,14 +8,16 @@ use std::collections::{HashMap, HashSet};
 
 use core_rs::model::{DeviceClass, HardwareModel};
 
-use super::device_rows::{device_row, group_row, storage_row, usb_row, RowData, RowKind};
+use super::device_rows::{
+    device_row, group_row, is_network, storage_row, usb_row, DeviceFilter, RowData, RowKind,
+};
 
 pub struct TreeRow {
     pub row: RowData,
     pub children: Vec<TreeRow>,
 }
 
-pub fn build(model: &HardwareModel, show_all: bool) -> Vec<TreeRow> {
+pub fn build(model: &HardwareModel, show_all: bool, filter: DeviceFilter) -> Vec<TreeRow> {
     let mut roots = Vec::new();
 
     // CPU 聚合根（原始 16 个 cpuN 作为子行，展开后才显示）。
@@ -25,7 +27,7 @@ pub fn build(model: &HardwareModel, show_all: bool) -> Vec<TreeRow> {
         .enumerate()
         .filter(|(_, device)| device.class == DeviceClass::Cpu)
         .collect();
-    if !cpus.is_empty() {
+    if filter == DeviceFilter::All && !cpus.is_empty() {
         let refs: Vec<&core_rs::model::DeviceInfo> = cpus.iter().map(|(_, d)| *d).collect();
         roots.push(TreeRow {
             row: super::cpu_group::group_row(&refs, model.cpu.as_ref().map(|c| c.brand.as_str())),
@@ -39,9 +41,11 @@ pub fn build(model: &HardwareModel, show_all: bool) -> Vec<TreeRow> {
         });
     }
 
-    roots.extend(device_tree(model, show_all));
+    if filter != DeviceFilter::Storage {
+        roots.extend(device_tree(model, show_all, filter));
+    }
 
-    if !model.usb_devices.is_empty() {
+    if filter == DeviceFilter::All && !model.usb_devices.is_empty() {
         let group = group_row(
             RowKind::UsbGroup,
             "usb-group",
@@ -64,7 +68,7 @@ pub fn build(model: &HardwareModel, show_all: bool) -> Vec<TreeRow> {
         });
     }
 
-    if !model.storage.is_empty() {
+    if filter != DeviceFilter::Network && !model.storage.is_empty() {
         let group = group_row(
             RowKind::StorageGroup,
             "storage-group",
@@ -90,7 +94,7 @@ pub fn build(model: &HardwareModel, show_all: bool) -> Vec<TreeRow> {
     roots
 }
 
-fn device_tree(model: &HardwareModel, show_all: bool) -> Vec<TreeRow> {
+fn device_tree(model: &HardwareModel, show_all: bool, filter: DeviceFilter) -> Vec<TreeRow> {
     let mut children_of: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut roots = Vec::new();
     for (index, device) in model.devices.iter().enumerate() {
@@ -116,6 +120,7 @@ fn device_tree(model: &HardwareModel, show_all: bool) -> Vec<TreeRow> {
             model,
             &children_of,
             show_all,
+            filter,
             &mut visited,
         ));
     }
@@ -127,6 +132,7 @@ fn build_visible(
     model: &HardwareModel,
     children_of: &HashMap<usize, Vec<usize>>,
     show_all: bool,
+    filter: DeviceFilter,
     visited: &mut HashSet<usize>,
 ) -> Vec<TreeRow> {
     if !visited.insert(index) {
@@ -138,7 +144,14 @@ fn build_visible(
     let mut child_rows = Vec::new();
     if let Some(children) = children_of.get(&index) {
         for child in children {
-            child_rows.extend(build_visible(*child, model, children_of, show_all, visited));
+            child_rows.extend(build_visible(
+                *child,
+                model,
+                children_of,
+                show_all,
+                filter,
+                visited,
+            ));
         }
     }
 
@@ -147,6 +160,14 @@ fn build_visible(
     }
     if !show_all && device.class == DeviceClass::Cpu {
         return child_rows;
+    }
+    let matches = match filter {
+        DeviceFilter::All => true,
+        DeviceFilter::Storage => false,
+        DeviceFilter::Network => is_network(device),
+    };
+    if !matches && child_rows.is_empty() {
+        return Vec::new();
     }
     let mut row = device_row(index, device);
     if !child_rows.is_empty() {

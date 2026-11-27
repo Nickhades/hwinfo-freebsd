@@ -133,6 +133,9 @@ pub fn text(model: &HardwareModel) -> String {
             if let Some(note) = &interface.note {
                 out.push_str(&format!("  protocol note: {note}\n"));
             }
+            if let Some(source) = &interface.source {
+                out.push_str(&format!("  protocol source: {source}\n"));
+            }
         }
         for partition in &disk.partitions {
             out.push_str(&format!(

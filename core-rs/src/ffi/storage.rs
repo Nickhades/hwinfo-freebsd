@@ -83,17 +83,23 @@ pub(crate) fn enumerate() -> Result<Vec<DiskInfo>, Error> {
         let transport = c_array_name(&item.transport);
         let protocol = c_array_name(&item.protocol);
         let note = c_array_name(&item.protocol_note);
-        let interface =
-            if physical.is_none() && transport.is_none() && protocol.is_none() && note.is_none() {
-                None
-            } else {
-                Some(StorageInterface {
-                    physical,
-                    transport,
-                    protocol,
-                    note,
-                })
-            };
+        let source = c_array_name(&item.protocol_source);
+        let interface = if physical.is_none()
+            && transport.is_none()
+            && protocol.is_none()
+            && note.is_none()
+            && source.is_none()
+        {
+            None
+        } else {
+            Some(StorageInterface {
+                physical,
+                transport,
+                protocol,
+                note,
+                source,
+            })
+        };
         names.push(DiskInfo { name, interface });
     }
     Ok(names)

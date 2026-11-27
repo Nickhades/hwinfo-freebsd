@@ -50,6 +50,9 @@ pub struct StorageInterface {
     pub protocol: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// 判定来源：name-rule / umass-serial / umass-single / umass-ambiguous。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 /// 磁盘（名字来自 kern.disks，不硬编码 /dev/passX）。

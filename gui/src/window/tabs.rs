@@ -17,6 +17,7 @@ pub struct Tabs {
     pub rows: RowsView,
     pub detail: gtk::Box,
     pub show_all: gtk::Switch,
+    pub filter: gtk::DropDown,
 }
 
 pub fn build() -> Tabs {
@@ -63,6 +64,10 @@ pub fn build() -> Tabs {
     label.add_css_class("section-title");
     let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     spacer.set_hexpand(true);
+    let filter = gtk::DropDown::from_strings(&["全部视图", "仅存储", "仅网络"]);
+    filter.set_selected(0);
+    filter.set_tooltip_text(Some("快速隔离存储/网络相关节点"));
+    toolbar.append(&filter);
     let show_label = gtk::Label::new(Some("显示内部设备"));
     show_label.add_css_class("subtitle");
     let show_all = gtk::Switch::new();
@@ -89,6 +94,7 @@ pub fn build() -> Tabs {
         rows,
         detail,
         show_all,
+        filter,
     }
 }
 

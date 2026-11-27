@@ -13,7 +13,14 @@ pub fn build(card: &gtk::Box, disk: &StorageDevice, model: &HardwareModel) {
     };
     let stack = gtk::Box::new(gtk::Orientation::Vertical, 1);
     stack.add_css_class("protocol-stack");
-    let heading = gtk::Label::new(Some("接口协议栈（自动探测）"));
+    let source = match interface.source.as_deref() {
+        Some("umass-serial") => "sysctl 串号匹配",
+        Some("umass-single") => "sysctl（单 USB 盘）",
+        Some("umass-ambiguous") => "推断（多 USB 盘匹配失败）",
+        Some("name-rule") => "盘名推断",
+        _ => "自动探测",
+    };
+    let heading = gtk::Label::new(Some(&format!("接口协议栈 · 来源：{source}")));
     heading.set_xalign(0.0);
     heading.add_css_class("field-name");
     stack.append(&heading);

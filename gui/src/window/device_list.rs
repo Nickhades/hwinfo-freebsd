@@ -10,7 +10,7 @@ use gtk4 as gtk;
 
 use core_rs::model::HardwareModel;
 
-pub use super::device_rows::{RowData, RowKind};
+pub use super::device_rows::{DeviceFilter, RowData, RowKind};
 use super::tree_model::TreeRow;
 
 pub struct RowsView {
@@ -22,6 +22,7 @@ pub struct RowsView {
     pub selection: gtk::SingleSelection,
     pub view: gtk::ColumnView,
     show_all: Cell<bool>,
+    filter: Cell<DeviceFilter>,
     expanded: Rc<RefCell<HashSet<String>>>,
     initialized: Cell<bool>,
 }
@@ -59,6 +60,7 @@ impl RowsView {
             selection,
             view,
             show_all: Cell::new(false),
+            filter: Cell::new(DeviceFilter::All),
             expanded,
             initialized: Cell::new(false),
         }
@@ -67,7 +69,7 @@ impl RowsView {
     pub fn populate(&self, model: &HardwareModel) {
         self.root_store.remove_all();
         self.children.borrow_mut().clear();
-        for root in super::tree_model::build(model, self.show_all.get()) {
+        for root in super::tree_model::build(model, self.show_all.get(), self.filter.get()) {
             self.install(None, root);
         }
         let first_population = !self.initialized.replace(true);
@@ -109,6 +111,19 @@ impl RowsView {
 
     pub fn set_show_all(&self, show_all: bool) {
         self.show_all.set(show_all);
+    }
+
+    pub fn set_filter(&self, filter: DeviceFilter) {
+        self.filter.set(filter);
+    }
+
+    pub fn set_initial_expanded(&self, ids: HashSet<String>) {
+        *self.expanded.borrow_mut() = ids;
+        self.initialized.set(true);
+    }
+
+    pub fn expanded_ids(&self) -> HashSet<String> {
+        self.expanded.borrow().clone()
     }
 
     pub fn selected_row(&self) -> Option<RowData> {

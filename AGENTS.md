@@ -109,7 +109,7 @@ gui/src/{main,app}.rs,
                       sensor_page,storage_page,storage_protocol,detail_common,detail_cpu,
                       detail_cpu_group,detail_device,detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-cpuid,gui-storage}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage}.png
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
@@ -380,6 +380,24 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - **限制**：USB 设备到 `daN` 的映射按 umass 描述符 best-effort，多个 USB 盘同时存在时
   可能都标成第一个 umass 的 BOT/UASP；SATA/SAS 无法打开 CAM 时按名称约定推断。27 项测试、
   fmt/clippy 全绿。
+
+### v3.4 USB 精确映射 / 快捷过滤 / 配置持久化（本地完成，未发布）
+
+- **多 umass 精准匹配**：`storage/protocol.c` 用 `/dev/daN` 的 `DIOCGIDENT` 与
+  `dev.umass.N.%pnpinfo` 的 `sernum` 匹配；多盘不再都标成第一个 umass。只有在仅一个
+  USB 盘且串号不可读时才退化为单盘假设；多盘无法匹配时标 `umass-ambiguous`。
+  本机 da0 实测 source=`umass-serial`。
+- **协议来源**：`hwinfo_storage_disk_t` 尾部追加 `protocol_source`；UI 显示
+  “接口协议栈 · 来源：sysctl 串号匹配 / 盘名推断”，不会把推断冒充 CAM。
+- **CAM 限制复查**：`/dev/cam/ctl` 不存在；`/dev/xpt0`、`/dev/pass0` 即使 root 打开也
+  EPERM（不是 jail；`cpuctl0` 正常），所以 v3.4 不走 CAM，仍保留未来可选探测设计。
+- **快捷过滤**：设备页下拉（全部/仅存储/仅网络）；网络按 PCI base class 0x02 +
+  解释层关键字，保留匹配节点的祖先路径；仅存储只显示存储合成根。
+- **配置持久化**：`~/.config/hwinfo-freebsd/config.ini`（XDG_CONFIG_HOME 可覆盖）保存
+  窗口宽高、最后 Tab、显示内部设备、过滤索引、刷新率索引、展开 tree_id 集合；
+  关闭窗口时原子写（`.tmp` → rename）。`window/config.rs` 156 行。
+- **验证**：配置恢复到 1080×700、网络过滤、500ms 刷新、展开 `pcib0/pcib2/pcib3`；
+  关窗后写回。截图 `gui-devices-filter.png`。fmt/clippy/27 项测试全绿。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 

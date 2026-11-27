@@ -7,6 +7,14 @@ use core_rs::model::{DeviceClass, DeviceInfo, StorageDevice, UsbDevice};
 
 use crate::widgets::detail_common::format_bytes;
 
+/// 顶栏快捷过滤。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceFilter {
+    All,
+    Storage,
+    Network,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowKind {
     Device,
@@ -149,4 +157,23 @@ fn icon_for(class: &str, name: &str, desc: &str) -> &'static str {
         "storage" => "💾",
         _ => "🔧",
     }
+}
+
+/// 网络控制器：PCI class code base=0x02 或常见网络关键字（解释层，非硬编码型号）。
+pub(crate) fn is_network(device: &core_rs::model::DeviceInfo) -> bool {
+    if let Some(code) = device.pci_class_code {
+        if code >> 16 == 0x02 {
+            return true;
+        }
+    }
+    let text = format!(
+        "{} {}",
+        device.name.as_deref().unwrap_or("").to_ascii_lowercase(),
+        device.desc.as_deref().unwrap_or("").to_ascii_lowercase()
+    );
+    [
+        "ethernet", "wireless", "wifi", "network", "wlan", "rtw", "re0",
+    ]
+    .iter()
+    .any(|hint| text.contains(hint))
 }

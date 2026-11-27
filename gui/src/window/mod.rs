@@ -19,9 +19,10 @@ use crate::theme::{self, Theme};
 use crate::widgets::metric_card::MetricCard;
 use crate::widgets::sensor_card::SensorCard;
 use crate::widgets::sensor_page::SensorPage;
-use crate::window::device_list::RowsView;
+use crate::window::device_list::{DeviceFilter, RowsView};
 use crate::window::tabs::Tabs;
 
+mod config;
 mod cpu_group;
 mod detail_panel;
 mod devd;
@@ -43,6 +44,11 @@ pub struct AppState {
     overview_box: gtk::Box,
     sensors_box: gtk::Box,
     storage_box: gtk::Box,
+    window: gtk::ApplicationWindow,
+    stack: gtk::Stack,
+    show_all_switch: gtk::Switch,
+    filter: gtk::DropDown,
+    refresh_rate: gtk::DropDown,
     status: gtk::Label,
     provider: gtk::CssProvider,
     theme: RefCell<Theme>,
@@ -63,18 +69,20 @@ pub struct AppState {
 
 pub fn build(app: &gtk::Application) {
     let initial_theme = theme::initial();
+    let config = config::load();
     let provider = theme::install(initial_theme);
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("FreeBSD HWINFO")
-        .default_width(1180)
-        .default_height(760)
+        .default_width(config.width)
+        .default_height(config.height)
         .build();
 
     let tabs = tabs::build();
     let header = header::build(initial_theme, &tabs.switcher);
     window.set_titlebar(Some(&header.bar));
 
+    let refresh_rate = header.refresh_rate.clone();
     let status = status_bar::build();
     let Tabs {
         stack,
@@ -85,6 +93,7 @@ pub fn build(app: &gtk::Application) {
         rows,
         detail,
         show_all,
+        filter,
     } = tabs;
     if let Ok(tab) = std::env::var("HWINFO_TAB") {
         stack.set_visible_child_name(&tab);
@@ -102,6 +111,11 @@ pub fn build(app: &gtk::Application) {
         overview_box: overview,
         sensors_box: sensors,
         storage_box: storage,
+        window: window.clone(),
+        stack: stack.clone(),
+        show_all_switch: show_all.clone(),
+        filter: filter.clone(),
+        refresh_rate,
         status,
         provider,
         theme: RefCell::new(initial_theme),
@@ -117,6 +131,7 @@ pub fn build(app: &gtk::Application) {
     });
 
     wire::connect_header(&state, &header, &window);
+    config::apply(&state, &config);
 
     // 设备页：选中详情 + 深度懒加载
     {
@@ -134,6 +149,19 @@ pub fn build(app: &gtk::Application) {
             state.rows.set_show_all(active);
             state.rows.populate(&state.model.borrow());
             gtk::glib::Propagation::Proceed
+        });
+    }
+    // 设备页：快捷过滤（全部 / 仅存储 / 仅网络）
+    {
+        let state = state.clone();
+        filter.connect_selected_notify(move |dropdown| {
+            let selected = match dropdown.selected() {
+                1 => DeviceFilter::Storage,
+                2 => DeviceFilter::Network,
+                _ => DeviceFilter::All,
+            };
+            state.rows.set_filter(selected);
+            state.rows.populate(&state.model.borrow());
         });
     }
     // 深度采集结果回到主线程
@@ -164,7 +192,14 @@ pub fn build(app: &gtk::Application) {
         }
     });
 
-    timers::restart_sensor_refresh(&state, 1000);
+    timers::restart_sensor_refresh(&state, config::interval_ms(config.refresh_index));
+    {
+        let state = state.clone();
+        window.connect_close_request(move |_| {
+            config::save(&state);
+            gtk::glib::Propagation::Proceed
+        });
+    }
     timers::start_hotplug_watch(&state);
     load_model(state);
 }

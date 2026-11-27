@@ -459,6 +459,7 @@ typedef struct {
     char transport[32];   /* SATA / PCIe / USB / SAS / SD … */
     char protocol[32];    /* AHCI / NVMe / BOT / UASP / SCSI … */
     char protocol_note[128]; /* 降级说明/建议（如 BOT→UASP） */
+    char protocol_source[32]; /* name-rule / umass-serial / umass-single … */
 } hwinfo_storage_disk_t;
 
 /* 枚举磁盘（sysctl kern.disks；非 root 可用）。C 分配数组 + 配套 free。 */
