@@ -21,6 +21,7 @@ pub mod util;
 pub use error::{CError, Error, ErrorCode};
 pub use model::{
     Depth, DeviceClass, DeviceInfo, HardwareModel, IpFamily, NetworkAddress, NetworkInterface,
-    NetworkStats, SensorKind, SensorReading,
+    NetworkStats, NvmeControllerInfo, NvmeCriticalWarning, NvmeDevice, NvmeSmart, PciBar, PciInfo,
+    PciLink, SensorKind, SensorReading,
 };
 pub use tree::{Device, DeviceTree, OwnedDevice};

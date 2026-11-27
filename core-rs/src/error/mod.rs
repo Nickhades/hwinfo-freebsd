@@ -97,6 +97,11 @@ impl Error {
     pub(crate) unsafe fn from_detail(detail: &bindings::hwinfo_error_detail_t) -> Self {
         Self::C(CError::from_detail(detail))
     }
+
+    /// 是否是权限错误（非 root 跑深度采集时的正常降级信号）。
+    pub fn is_perm(&self) -> bool {
+        matches!(self, Self::C(err) if err.code == ErrorCode::Perm)
+    }
 }
 
 /// 零初始化的错误详情，供输出参数使用。

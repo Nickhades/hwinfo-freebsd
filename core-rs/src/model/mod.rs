@@ -3,11 +3,15 @@
 mod depth;
 mod device;
 mod net;
+mod nvme;
+mod pci;
 mod sensor;
 
 pub use depth::Depth;
 pub use device::{DeviceClass, DeviceInfo};
 pub use net::{IpFamily, NetworkAddress, NetworkInterface, NetworkStats};
+pub use nvme::{NvmeControllerInfo, NvmeCriticalWarning, NvmeDevice, NvmeSmart};
+pub use pci::{PciBar, PciInfo, PciLink};
 pub use sensor::{SensorKind, SensorReading};
 
 use serde::{Deserialize, Serialize};

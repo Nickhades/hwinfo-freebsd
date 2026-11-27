@@ -70,7 +70,7 @@ FreeBSD 15.2 原生硬件信息采集：C 核心碰硬件 → `hwinfo_core.h` �
 | 非 root 被拒 | `PCIOCREAD`(EPERM)、`/dev/nvme*`(0600 root:wheel)、`/dev/mem`(0640 root:kmem)、`/dev/xpt0`、libusb 枚举、CAM（以上均已经 root 侧验证可读） |
 | 链接名实测 | `-ldevinfo`、`-lgeom`、`-lusb` 可用；`-lusb20` **失败**；`-lpci` 不可用且 GPL |
 
-## 7. 当前进度（W1 + M2 已完成）
+## 7. 当前进度（W1 + M2 + M3 已完成）
 
 ```text
 Cargo.toml                          # workspace: members = ["core-sys","core-rs","cli"]
@@ -82,12 +82,14 @@ core-c/src/common/{abi,error,str}.c
 core-c/src/tree/{walk,device,classify,classify_pci,classify_cpu,classify_usb}.c
 core-c/src/sensors/{scan,temp,fan,volt,describe}.c
 core-c/src/net/{ifaddrs,addr,stats}.c
+core-c/src/pci/{config_space,dispatch}.c        # class_table/class_lookup 待 GUI 阶段
+core-c/src/nvme/{passthrough,identify_ctrl,identify_ns,smart,node_match}.c
 core-sys/{Cargo.toml,build.rs,src/lib.rs}       # cc + bindgen
-core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net}.rs,
+core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme}.rs,
              tree/{mod,device,owned,walk}.rs,
-             model/{mod,depth,device,sensor,net}.rs,
+             model/{mod,depth,device,sensor,net,pci,nvme}.rs,
              collector/{mod,sensors,net}.rs}
-core-rs/tests/{ffi_smoke,m2_smoke}.rs
+core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke}.rs
 cli/src/{main.rs, output/{mod,text}.rs}
 # build.rs 实测 link 行：-l static=hwinfo_core -l devinfo -l geom -l usb
 ```
@@ -125,7 +127,28 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - **跨语言数组**：C `malloc` 数组 + `hwinfo_*_free`；Rust `ffi/` 模块 RAII（`Drop` 调 C free），
   字段读时立即 copy 成 `String`/数值；空列表返回 `NULL/0` 且 `HWINFO_OK`（不报错）。
 - **测试**：`m2_smoke` 3 项（温度合法性、lo0/127.0.0.1/MAC、JSON 三区块）；全仓 **14 项全绿**，fmt/clippy 通过。
-- **CLI**：`--stats`、text 三区块（DEVICES/SENSORS/NETWORKS）、`--format json` 输出 devices+sensors+networks。
+- **CLI**：`--stats`、text 三区块（DEVICES/SENSORS/NETWORKS）+ `== DEEP ==`、`--format json` 输出全部字段。
+
+
+### M3（PCI 配置空间 + NVMe SMART，已完成）
+
+- **PCI**：`ioctl(/dev/pci, PCIOCREAD)`；实测 **fd 必须 O_RDWR**（O_RDONLY 即使 root 也 EPERM），
+  非 root 降级。BAR 按 header type 解码（type0=6 个、type1=2 个），不做写探测（避免扰动在线设备）。
+  PCIe Link Status 从 capability 链（ID=0x10）读取，带边界 + 回环保护（最多 32 个 cap）。
+  实测 vgapci0：`10de:28e0`，BAR0=0x60000000(mem32)、BAR1=0x7a00000000(mem64,pref)、
+  BAR2=0x7c00000000(mem64,pref)、BAR3=0x4000(io)，link=Gen1 x8，与 `pciconf -l -b` 一致。
+- **NVMe**：唯一出口 `passthrough.c`；4KB 对齐缓冲。**FreeBSD 15.2 前端约定**：
+  Identify Controller 用 **cdw10=1**（CNS<<16 被拒）、Get Log Page 用 **nsid=0xFFFFFFFF** 且传 cdw11；
+  4096 字节结构不跨 FFI，C 解包为 `hwinfo_nvme_controller_info_t` / 原始 `hwinfo_nvme_smart_t`。
+  实测 nvme0（SAMSUNG MZVLB512HBJQ-000L2）：capacity=512110190592B、used=6%、temp=43.85°C、
+  spare=100/10、cw=0x00、units_read=293,746,621、hours=16348、media_errors=0 —— 与
+  `nvmecontrol identify` / `nvmecontrol logpage -p 2` 完全一致（⚠️ 15.2 的 nvmecontrol **没有 smart 子命令**）。
+- **降级**：非 root 时 41 个 PCI 设备全部带 `depth_note=需要 root 权限…`，NVMe 同理；
+  depth=full 仅在有深度数据时设置，CLI `== DEEP ==` 区块输出。
+- **测试**：`m3_smoke` 3 项：非 root 降级断言；root 下 PCI 与 `pciconf -l -b` 对拍、NVMe 与
+  `nvmecontrol logpage -p 2` 对拍（温度允许 ±5°C）。测试二进制需 `sudo` 跑 root 分支：
+  `cargo test -p core-rs --test m3_smoke --no-run` 后 `sudo <target>/m3_smoke-*`。
+- 全仓测试 **17 项全绿**（非 root），root 侧 m3_smoke 3/3；fmt/clippy 通过。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 
@@ -149,6 +172,6 @@ C1 `-lusb20`→`-lusb`；C2 删 libpci 改 `/dev/pci` ioctl；C3 GTK4 LGPL-2.1+ 
 1. **C4**：vendored `smbios-parser`（brunexgeek/smbios-parser，Apache-2.0）需验证支持 **SMBIOS 3.x 64-bit entry point**；非 root 走 kenv 摘要、全表走 `/dev/mem`(root)。
 2. ~~C10 root 验收~~ **已解除**（免密 sudo），验收数据见 §7；M3+ 可直接用 `sudo -n` 跑。
 3. ~~git init + LICENSE~~ **已完成**：main 分支首个提交；LICENSE = BSD-2-Clause；workspace 根沿用当前目录（SSOT 的 `hwinfo-freebsd/` 视为图示名）。
-4. **M2 已完成**（传感器 + 网络，测试累计 14 项全绿，见 §7）。下一步 **M3**：
-   `pci/config_space.c`（`/dev/pci` ioctl，BAR/PCIe Link Status）+ `nvme/`（`NVME_PASSTHROUGH_CMD`；
-   root 可测，参考值：43.85°C / percentage_used=6 / available_spare=100 / data_units_read=293746499）。
+4. **M3 已完成**（PCI 配置空间 + NVMe SMART，测试累计 17 项全绿，见 §7）。下一步按 SSOT 里程碑：
+   **M4 USB（libusb20/-lusb）+ CAM SMART** → **M5 SMBIOS（kenv 摘要 + `/dev/mem` 全表 + v3 entry）**
+   → **M6 GUI（GTK4 双主题）**；另外 `pci/class_table.c`/`class_lookup.c`（人类可读类名）留 GUI 阶段补齐。

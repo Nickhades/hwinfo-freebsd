@@ -42,6 +42,90 @@ pub fn print_stats(model: &HardwareModel) {
     println!("networks={}", model.networks.len());
     let addresses: usize = model.networks.iter().map(|net| net.addresses.len()).sum();
     println!("addresses={addresses}");
+    println!(
+        "deep.pci={}",
+        model.devices.iter().filter(|d| d.pci.is_some()).count()
+    );
+    println!(
+        "deep.nvme={}",
+        model.devices.iter().filter(|d| d.nvme.is_some()).count()
+    );
+    println!(
+        "deep.notes={}",
+        model
+            .devices
+            .iter()
+            .filter(|d| d.depth_note.is_some())
+            .count()
+    );
+}
+
+/// 打印深度信息（PCI 配置空间 / NVMe SMART）；无深度信息的设备跳过。
+fn print_deep(model: &HardwareModel) {
+    for device in &model.devices {
+        let name = device.name.as_deref().unwrap_or("-");
+        if let Some(note) = &device.depth_note {
+            println!("{name}: [depth] {note}");
+        }
+        if let Some(pci) = &device.pci {
+            let bars = pci
+                .bars
+                .iter()
+                .enumerate()
+                .map(|(index, bar)| {
+                    let kind = if bar.is_io {
+                        "io"
+                    } else if bar.is_mem64 {
+                        "mem64"
+                    } else {
+                        "mem32"
+                    };
+                    let prefetch = if bar.prefetchable { ",pref" } else { "" };
+                    format!("BAR{index}=0x{:x}({kind}{prefetch})", bar.base)
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            let link = pci
+                .link
+                .map(|link| format!("{} x{}", link.generation(), link.width))
+                .unwrap_or_else(|| "-".to_owned());
+            println!(
+                "{name}: PCI {vendor:04x}:{device:04x} rev 0x{revision:02x} bdf {domain}:{bus}:{slot}.{func} {bars} link={link}",
+                vendor = pci.vendor_id,
+                device = pci.device_id,
+                revision = pci.revision,
+                domain = pci.domain,
+                bus = pci.bus,
+                slot = pci.slot,
+                func = pci.func,
+            );
+        }
+        if let Some(nvme) = &device.nvme {
+            let smart = &nvme.smart;
+            let critical = if smart.critical_warning.any() {
+                format!("cw=0x{:02x}", smart.critical_warning.raw)
+            } else {
+                "cw=ok".to_owned()
+            };
+            println!(
+                "{name}: NVMe {} fw={} ns={} cap={}B sector={} | {:.2}C used={}% spare={}/{} {critical} units_read={} units_written={} hours={} unsafe={} media_err={}",
+                nvme.controller.model,
+                nvme.controller.firmware,
+                nvme.controller.namespace_count,
+                nvme.controller.namespace_size,
+                nvme.controller.sector_size,
+                smart.temperature_celsius,
+                smart.percentage_used,
+                smart.available_spare,
+                smart.available_spare_threshold,
+                smart.data_units_read,
+                smart.data_units_written,
+                smart.power_on_hours,
+                smart.unsafe_shutdowns,
+                smart.media_errors,
+            );
+        }
+    }
 }
 
 fn print_devices(model: &HardwareModel, filter: Option<DeviceClass>, limit: usize) {
@@ -139,4 +223,7 @@ pub fn print(model: &HardwareModel, filter: Option<DeviceClass>, limit: usize) {
     println!();
     println!("== NETWORKS ==");
     print_networks(model);
+    println!();
+    println!("== DEEP (root) ==");
+    print_deep(model);
 }

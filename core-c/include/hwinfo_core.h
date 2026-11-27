@@ -217,21 +217,91 @@ hwinfo_error_t hwinfo_net_addresses_enumerate(hwinfo_net_address_t **out_items,
                                               hwinfo_error_detail_t *err);
 void hwinfo_net_addresses_free(hwinfo_net_address_t *items, size_t count);
 
-/* ================= 专项采集：NVMe SMART（需 root） ================= */
+/* ============= PCI 深度：配置空间读取（需要 root，/dev/pci） ============= */
+
+/* 已解码的 BAR 描述。出于安全考虑不做「写全 1 探测大小」，size 由上层按需扩展。 */
 typedef struct {
-    double   temperature_c;      /* 开尔文→摄氏度换算后 */
-    uint8_t  percentage_used;
-    uint8_t  available_spare;
-    uint8_t  critical_warning;
-    uint64_t data_units_read;
-    uint64_t data_units_written;
-} hwinfo_nvme_smart_t;
+    uint64_t base;        /* 解码后的基地址 */
+    uint8_t  is_io;       /* I/O 空间 BAR */
+    uint8_t  is_mem64;    /* 64-bit memory BAR */
+    uint8_t  prefetchable;
+    uint8_t  present;     /* 该 BAR 是否存在 */
+} hwinfo_pci_bar_t;
+
+typedef struct {
+    uint32_t domain;
+    uint8_t  bus;
+    uint8_t  slot;
+    uint8_t  func;
+    uint8_t  revision;
+    uint16_t vendor_id;
+    uint16_t device_id;
+    uint16_t _reserved0;
+    uint8_t  has_pcie_link;
+    uint8_t  link_speed_code; /* 1=Gen1 … 6=Gen6；0=未知 */
+    uint8_t  link_width;      /* xN */
+    uint8_t  _reserved1;
+    hwinfo_pci_bar_t bars[6];
+} hwinfo_pci_info_t;
+
+/* 原始配置空间读取（1/2/4 字节，offset 支持 0x000..0xFFF 扩展空间）。 */
+hwinfo_error_t hwinfo_pci_read_config(uint32_t domain, uint8_t bus, uint8_t slot,
+                                      uint8_t func, uint16_t offset, uint8_t len,
+                                      uint32_t *out_value,
+                                      hwinfo_error_detail_t *err);
+
+/* 读取并解析一个 PCI 设备的 vendor/device、BAR、PCIe Link Status。
+ * 非 PCI 设备或 location 无 dbsf= → HWINFO_ERR_NOT_FOUND；
+ * 非 root（open /dev/pci O_RDWR 失败）→ HWINFO_ERR_PERM。 */
+hwinfo_error_t hwinfo_pci_get_info(const hwinfo_device_t *dev,
+                                   hwinfo_pci_info_t *out,
+                                   hwinfo_error_detail_t *err);
+
+/* ================= 专项采集：NVMe（需要 root，/dev/nvmeX） ================= */
+
+/* 精简 Controller 信息：C 内部解包 4096 字节 Identify 数据，只回传有效字段。 */
+typedef struct {
+    char     model[41];   /* NVMe MN，40 字节 + NUL */
+    char     serial[21];  /* NVMe SN，20 字节 + NUL */
+    char     firmware[9]; /* NVMe FR，8 字节 + NUL */
+    uint32_t namespace_count;
+    uint32_t namespace_id;
+    uint64_t namespace_size; /* 字节数（nsze × sector_size） */
+    uint32_t sector_size;
+    uint32_t _reserved;
+} hwinfo_nvme_controller_info_t;
 
 /*
- * 通过 /dev/nvmeX 的 NVME_PASSTHROUGH_CMD ioctl 读取 SMART/Health（LID=0x02）。
- * 非 root 返回 HWINFO_ERR_PERM；设备不匹配返回 HWINFO_ERR_NOT_FOUND。
- * 本接口的 opaque 辅助函数设计使 Rust 侧无需接触 NVMe 结构体布局。
+ * SMART/Health 原始值（C 侧不做任何换算/位解包）：
+ *   - temperature_kelvin 由 Rust 侧换算 °C；
+ *   - critical_warning 是原始位掩码，由 Rust 侧解包；
+ *   - data_units_* 单位由 NVMe 规范定义（1 unit = 512,000 字节）。
  */
+typedef struct {
+    uint16_t temperature_kelvin;
+    uint8_t  available_spare;
+    uint8_t  available_spare_threshold;
+    uint8_t  percentage_used;
+    uint8_t  critical_warning;
+    uint8_t  _reserved[2];
+    uint64_t data_units_read;
+    uint64_t data_units_written;
+    uint64_t host_read_commands;
+    uint64_t host_write_commands;
+    uint64_t power_cycles;
+    uint64_t power_on_hours;
+    uint64_t unsafe_shutdowns;
+    uint64_t media_errors;
+    uint32_t warning_temp_time;
+    uint32_t error_temp_time;
+} hwinfo_nvme_smart_t;
+
+/* 读取 Identify Controller + Identify Namespace（第一命名空间）。 */
+hwinfo_error_t hwinfo_nvme_read_info(const hwinfo_device_t *dev,
+                                     hwinfo_nvme_controller_info_t *out,
+                                     hwinfo_error_detail_t *err);
+
+/* 读取 SMART/Health（Get Log Page LID=0x02）。 */
 hwinfo_error_t hwinfo_nvme_read_smart(const hwinfo_device_t *dev,
                                       hwinfo_nvme_smart_t *out,
                                       hwinfo_error_detail_t *err);

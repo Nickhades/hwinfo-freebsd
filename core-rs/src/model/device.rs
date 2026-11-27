@@ -7,7 +7,7 @@ use crate::error::Error;
 use crate::tree::Device;
 use crate::tree::DeviceClass as TreeDeviceClass;
 
-use super::Depth;
+use super::{Depth, NvmeDevice, PciInfo};
 
 /// 设备分类（serde 版本；与 `tree::DeviceClass` 一一对应）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -69,6 +69,15 @@ pub struct DeviceInfo {
     /// 24-bit PCI Class Code（仅 PCI 设备）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pci_class_code: Option<u32>,
+    /// PCI 深度信息（配置空间 BAR / PCIe Link；需要 root）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pci: Option<PciInfo>,
+    /// NVMe 深度信息（Identify + SMART；需要 root）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nvme: Option<NvmeDevice>,
+    /// 深度采集降级说明（如“需要 root 权限”）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub depth_note: Option<String>,
     pub depth: Depth,
 }
 
@@ -89,6 +98,9 @@ impl DeviceInfo {
             location: device.location().map(str::to_owned),
             class: class.into(),
             pci_class_code,
+            pci: None,
+            nvme: None,
+            depth_note: None,
             depth: Depth::Tree,
         })
     }
