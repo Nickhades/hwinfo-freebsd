@@ -34,7 +34,7 @@ mod state;
 mod status_bar;
 mod tabs;
 mod timers;
-mod tree_model;
+pub(crate) mod tree_model;
 mod wire;
 
 pub struct AppState {

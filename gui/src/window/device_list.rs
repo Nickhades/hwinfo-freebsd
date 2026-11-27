@@ -1,7 +1,7 @@
 //! 设备拓扑：`TreeListModel` + `ColumnView`，真实父子层级 + 内部节点过滤。
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -22,6 +22,8 @@ pub struct RowsView {
     pub selection: gtk::SingleSelection,
     pub view: gtk::ColumnView,
     show_all: Cell<bool>,
+    expanded: Rc<RefCell<HashSet<String>>>,
+    initialized: Cell<bool>,
 }
 
 impl RowsView {
@@ -29,6 +31,7 @@ impl RowsView {
         let root_store = gio::ListStore::new::<glib::BoxedAnyObject>();
         let children: Rc<RefCell<HashMap<String, gio::ListStore>>> =
             Rc::new(RefCell::new(HashMap::new()));
+        let expanded: Rc<RefCell<HashSet<String>>> = Rc::new(RefCell::new(HashSet::new()));
         let create_children = children.clone();
         let tree_model = gtk::TreeListModel::new(root_store.clone(), false, false, move |object| {
             let boxed = object.downcast_ref::<glib::BoxedAnyObject>()?;
@@ -46,7 +49,7 @@ impl RowsView {
         view.set_show_row_separators(true);
         view.set_show_column_separators(false);
         view.add_css_class("panel");
-        for column in super::device_columns::columns(&view) {
+        for column in super::device_columns::columns(&view, expanded.clone()) {
             view.append_column(&column);
         }
         Self {
@@ -56,6 +59,8 @@ impl RowsView {
             selection,
             view,
             show_all: Cell::new(false),
+            expanded,
+            initialized: Cell::new(false),
         }
     }
 
@@ -65,9 +70,17 @@ impl RowsView {
         for root in super::tree_model::build(model, self.show_all.get()) {
             self.install(None, root);
         }
+        let first_population = !self.initialized.replace(true);
         glib::idle_add_local_once({
             let tree_model = self.tree_model.clone();
-            move || expand_bus_roots(&tree_model)
+            let expanded = self.expanded.clone();
+            move || {
+                if first_population {
+                    expand_bus_roots(&tree_model, &expanded);
+                } else {
+                    restore_expanded(&tree_model, &expanded);
+                }
+            }
         });
     }
 
@@ -114,7 +127,12 @@ pub(crate) fn row_from_object(object: &glib::Object) -> Option<RowData> {
     Some((*boxed.borrow::<RowData>()).clone())
 }
 
-fn expand_bus_roots(tree_model: &gtk::TreeListModel) {
+fn row_id(row: &gtk::TreeListRow) -> Option<String> {
+    let item = row.item()?;
+    row_from_object(&item).map(|data| data.tree_id)
+}
+
+fn expand_bus_roots(tree_model: &gtk::TreeListModel, expanded: &RefCell<HashSet<String>>) {
     for position in 0..tree_model.n_items() {
         let Some(row) = tree_model.child_row(position) else {
             continue;
@@ -132,9 +150,10 @@ fn expand_bus_roots(tree_model: &gtk::TreeListModel) {
             continue;
         }
         row.set_expanded(true);
+        if let Some(id) = row_id(&row) {
+            expanded.borrow_mut().insert(id);
+        }
 
-        // 根总线展开后再展开 bridge（pcib/xhci），让用户一眼看到
-        // pcib1 → vgapci0/hdac0 这一级；CPU/USB/存储合成组保持折叠。
         let Some(children) = row.children() else {
             continue;
         };
@@ -156,7 +175,41 @@ fn expand_bus_roots(tree_model: &gtk::TreeListModel) {
                 .any(|prefix| child_data.name.to_ascii_lowercase().starts_with(prefix))
             {
                 child.set_expanded(true);
+                if let Some(id) = row_id(&child) {
+                    expanded.borrow_mut().insert(id);
+                }
             }
+        }
+    }
+}
+
+/// 重建后恢复用户上次的展开状态（内存级；刷新/过滤重建都保持）。
+fn restore_expanded(tree_model: &gtk::TreeListModel, expanded: &RefCell<HashSet<String>>) {
+    let saved = expanded.borrow().clone();
+    for position in 0..tree_model.n_items() {
+        let Some(row) = tree_model.child_row(position) else {
+            continue;
+        };
+        restore_row(&row, &saved);
+    }
+}
+
+fn restore_row(row: &gtk::TreeListRow, saved: &HashSet<String>) {
+    let Some(id) = row_id(row) else {
+        return;
+    };
+    if saved.contains(&id) && row.is_expandable() {
+        row.set_expanded(true);
+    }
+    if !row.is_expanded() {
+        return;
+    }
+    let Some(children) = row.children() else {
+        return;
+    };
+    for position in 0..children.n_items() {
+        if let Some(child) = row.child_row(position) {
+            restore_row(&child, saved);
         }
     }
 }

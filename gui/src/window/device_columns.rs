@@ -1,14 +1,21 @@
 //! ColumnView 列工厂：TreeExpander + 图标/名称 + 类型/详情列。
 
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
+
 use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
 
 use super::device_list::RowData;
 
-pub fn columns(view: &gtk::ColumnView) -> Vec<gtk::ColumnViewColumn> {
+pub fn columns(
+    view: &gtk::ColumnView,
+    expanded: Rc<RefCell<HashSet<String>>>,
+) -> Vec<gtk::ColumnViewColumn> {
     vec![
-        make_device_column(view),
+        make_device_column(view, expanded),
         make_column("类型", |row| row.class.clone()),
         make_column("详情", |row| row.subtitle.clone()),
     ]
@@ -22,7 +29,10 @@ fn row_data(object: &glib::Object) -> Option<RowData> {
     Some(data)
 }
 
-fn make_device_column(view: &gtk::ColumnView) -> gtk::ColumnViewColumn {
+fn make_device_column(
+    view: &gtk::ColumnView,
+    expanded: Rc<RefCell<HashSet<String>>>,
+) -> gtk::ColumnViewColumn {
     let factory = gtk::SignalListItemFactory::new();
     let view = view.clone();
     factory.connect_setup(move |_, item| {
@@ -45,7 +55,7 @@ fn make_device_column(view: &gtk::ColumnView) -> gtk::ColumnViewColumn {
             super::row_context::attach(&row, list_item, &view);
         }
     });
-    factory.connect_bind(|_, item| {
+    factory.connect_bind(move |_, item| {
         let Some(list_item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
         };
@@ -58,6 +68,18 @@ fn make_device_column(view: &gtk::ColumnView) -> gtk::ColumnViewColumn {
         let Some(data) = row_data(&object) else {
             return;
         };
+        // 重建树后按 tree_id 恢复展开状态；记录用户本次的手动展开/折叠。
+        {
+            let expanded = expanded.clone();
+            let tree_id = data.tree_id.clone();
+            tree_row.connect_expanded_notify(move |row| {
+                if row.is_expanded() {
+                    expanded.borrow_mut().insert(tree_id.clone());
+                } else {
+                    expanded.borrow_mut().remove(&tree_id);
+                }
+            });
+        }
         let Some(parent) = list_item.child() else {
             return;
         };
@@ -76,6 +98,10 @@ fn make_device_column(view: &gtk::ColumnView) -> gtk::ColumnViewColumn {
             .and_then(|child| child.downcast::<gtk::Label>().ok())
         {
             icon.set_text(&data.icon);
+        }
+        container.remove_css_class("tree-child");
+        if tree_row.depth() > 0 {
+            container.add_css_class("tree-child");
         }
         if let Some(label) = container
             .first_child()

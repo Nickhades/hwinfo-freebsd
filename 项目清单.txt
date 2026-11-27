@@ -741,7 +741,8 @@ impl OwnedDevice {
 - **v3.1 总线树**：C 遍历写入 `parent_index/depth`，新增
   `hwinfo_device_parent_index()`/`hwinfo_device_depth()`（ABI 尾部追加）；
   GUI 用 `TreeListModel`+`TreeExpander` 重建 `pcib0 → pcib1 → vgapci0/hdac0` 层级；
-  默认过滤内部节点，勾选开关显示全量；设备详情显示 PCI 类代码/子设备数/USB 描述符。
+  默认过滤内部节点，勾选开关显示全量；子节点弱竖线 + 详情面包屑；刷新后保持开关与展开状态；
+  设备详情显示 PCI 类代码/子设备数/USB 描述符。
 - **v3.0 导出/刷新率**：核心报告生成移到 `core-rs/src/report.rs`（纯函数，CLI/GUI 共用）；
   CLI 支持 `hwinfo --export PATH`（.json/.txt）。GUI 顶栏增加传感器采样间隔下拉
   （500ms/1s/2s/暂停），`timers::restart_sensor_refresh` 替换 glib SourceId；

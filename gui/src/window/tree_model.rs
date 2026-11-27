@@ -187,3 +187,26 @@ fn meaningful(device: &core_rs::model::DeviceInfo) -> bool {
     const BUS_PREFIX: [&str; 6] = ["hostb", "pcib", "xhci", "ehci", "uhub", "usb"];
     BUS_PREFIX.iter().any(|prefix| name.starts_with(prefix))
 }
+
+/// 详情面包屑：只显示默认视图里可见的祖先，跳过 acpi0/pci0 等内部节点。
+pub fn breadcrumb(model: &HardwareModel, index: usize) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut current = Some(index);
+    let mut seen = HashSet::new();
+    while let Some(idx) = current {
+        if !seen.insert(idx) {
+            break;
+        }
+        let Some(device) = model.devices.get(idx) else {
+            break;
+        };
+        if meaningful(device) || idx == index {
+            if let Some(name) = device.name.clone().filter(|name| !name.is_empty()) {
+                names.push(name);
+            }
+        }
+        current = device.parent.map(|parent| parent as usize);
+    }
+    names.reverse();
+    names
+}

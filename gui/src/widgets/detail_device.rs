@@ -16,6 +16,14 @@ pub fn render(container: &gtk::Box, model: &HardwareModel, index: usize) {
         container.append(&title("设备不存在"));
         return;
     };
+    let crumbs = crate::window::tree_model::breadcrumb(model, index);
+    if crumbs.len() > 1 {
+        let breadcrumb = gtk::Label::new(Some(&crumbs.join("  >  ")));
+        breadcrumb.set_xalign(0.0);
+        breadcrumb.set_wrap(true);
+        breadcrumb.add_css_class("breadcrumb");
+        container.append(&breadcrumb);
+    }
     container.append(&title(device.name.as_deref().unwrap_or("(未命名设备)")));
     container.append(&line("分类", device.class.as_str()));
     container.append(&line("驱动", opt(&device.driver)));

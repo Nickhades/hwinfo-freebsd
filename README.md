@@ -68,7 +68,8 @@ sudo ./target/release/hwinfo-gui              # “全量模式”（需 X 权�
 ```
 
 GUI 交互：设备页是真实总线树（`TreeListModel`，默认展开根总线与 PCI 桥，如
-`pcib0 → pcib1 → vgapci0/hdac0`；CPU 16 核默认聚合可展开）；顶栏刷新率下拉
+`pcib0 → pcib1 → vgapci0/hdac0`；子节点带弱竖线、详情顶部显示面包屑路径；
+CPU 16 核聚合可展开；刷新/过滤重建后保持“显示内部设备”与展开状态）；顶栏刷新率下拉
 500ms/1s/2s/暂停，下载按钮导出 JSON/TXT；点 cpu0 看 CPUID 深度；
 传感器页 16 核温度叠图（动态 Y 轴 ±5°C + 渐变 + 圆角）和风扇/频率长条；
 存储页自动读取 NVMe SMART 并内联到 ndaX；devd 事件驱动热插拔。

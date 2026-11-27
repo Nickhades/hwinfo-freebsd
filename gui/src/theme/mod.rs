@@ -95,6 +95,8 @@ progressbar progress { background-color: @accent; border-radius: 4px; }
 .warn { color: @warn; }
 .bad { color: @bad; }
 .device-badge { font-size: 14px; }
+.tree-child { border-left: 1px solid @border; padding-left: 2px; }
+.breadcrumb { color: @fg-dim; font-size: 12px; padding: 2px 0 6px 0; }
 .sensor-row { padding: 6px 4px; border-bottom: 1px solid @border; }
 .sensor-name { color: @fg-dim; font-size: 12px; }
 .sensor-value { font-size: 15px; font-weight: bold; }

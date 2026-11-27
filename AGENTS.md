@@ -358,6 +358,10 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   vga/display→🖥，network→🌐，audio→🔊；避免 unknown 一律灰图标。
 - **详情联动**：设备页显示 PCI 类代码、直接子设备/子树设备数；USB devinfo 节点复用
   libusb 描述符（VID/PID、bus/addr、speed、厂商/产品/序列号）；新增 USB/存储合成组详情。
+- **视觉/状态**：`.tree-child` 弱 `border-left` 强化层级；详情顶部面包屑只显示默认视图
+  可见祖先（如 `pcib0 > pcib1 > vgapci0`）。`RowsView` 用 `expanded: HashSet<tree_id>`
+  在刷新/过滤重建后恢复展开；“显示内部设备”开关本身不重建，状态自然保持。跨进程持久化
+  未用 `gio::Settings`（需要安装 schema，后续可选）。
 - **验证**：root GUI 截图见 `docs/screenshots/gui-devices.png`（pcib0→pcib1→vgapci0/hdac0）；
   `cargo fmt/clippy` 通过；非 root 测试仍全绿（树数据仅追加字段）。
 
