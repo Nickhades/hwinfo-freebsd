@@ -1,0 +1,13 @@
+# Rust build artifacts
+/target/
+
+# C build artifacts
+*.o
+*.a
+*.so
+*.dylib
+
+# editor / OS
+.DS_Store
+*.swp
+*~

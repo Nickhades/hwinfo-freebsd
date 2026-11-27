@@ -1,0 +1,683 @@
+# FreeBSD 硬件信息采集工具 — 完整项目开发文档
+
+> 本文档整合此前全部技术讨论与补充建议，作为项目开发的**单一事实来源**。任何实现细节以此为准，后续变更需同步更新本文档。
+
+
+## 一、项目概述
+
+### 1.1 目标
+
+在 **FreeBSD 15.2** 上构建原生硬件信息采集工具，覆盖设备树全节点及传感器、SMBIOS、NVMe SMART 等非设备树实体，输出结构化硬件属性矩阵，提供 CLI 与 GUI 两种前端，支持浅色/暗色双主题。
+
+### 1.2 两条不可妥协的约束
+
+| 约束 | 落地方式 |
+| :--- | :--- |
+| **可分发下游** | 所有链接依赖的许可证允许闭源/开源分发；排除 GPL（`dmidecode`、CPU-X、`libpci`/pciutils）；上游 LGPL `libusb-1.0` 替换为 FreeBSD base `libusb`（源码即原 libusb20，BSD-2-Clause，链接 `-lusb`） |
+| **不硬编码** | 设备发现与属性读取全部动态探测；分类映射表仅作解释层，不作发现层 |
+
+### 1.3 技术选型
+
+**C 核心触碰硬件 + Rust 外围安全封装**，通过 `hwinfo_core.h` 单一 FFI 契约隔离风险：
+
+- **C 核心**：直接对接 `libdevinfo`、`/dev/pci` ioctl、`libusb`（原 libusb20）、NVMe ioctl、sysctl，承担需要 root 权限、直接 `ioctl`、解析二进制结构的危险操作。
+- **Rust 外围**：安全封装、数据建模（`serde`）、并发调度、CLI/GUI 呈现。`unsafe` 集中在 `core-rs` 一个模块，对外只暴露 safe 函数。
+
+---
+
+## 二、系统架构
+
+### 2.1 分层视图
+
+┌──────────────────────────────────────────────────────────┐
+│  GUI (gtk4-rs)              CLI (clap + serde_json)      │
+│  浅色/暗色双主题             文本 / JSON 输出              │
+├──────────────────────────────────────────────────────────┤
+│  core-rs：Safe Rust 封装层                                │
+│  DeviceTree / OwnedDevice (RAII) │ HardwareModel (serde) │
+│  主线程遍历 → owned 拷贝 → 工作线程深度采集                │
+├──────────────────────────────────────────────────────────┤
+│  core-sys：bindgen 生成绑定（不手改，复杂类型 opaque）      │
+├──────────────────────────────────────────────────────────┤
+│  hwinfo_core.h：FFI 契约（唯一信任边界）                   │
+├──────────────────────────────────────────────────────────┤
+│  core-c：纯 C 采集层                                      │
+│  common │ tree │ pci │ nvme │ usb │ sensors │ smbios     │
+│  net │ storage                                           │
+├──────────────────────────────────────────────────────────┤
+│  探测层：libdevinfo│/dev/pci ioctl│libusb│NVMe ioctl│sysctl  │
+│          getifaddrs│CPUID│smbios-parser                  │
+└──────────────────────────────────────────────────────────┘
+```
+
+### 2.2 采集生命周期
+
+```text
+主线程：
+  1. hwinfo_tree_walk() → devinfo_init() 取内核设备树快照
+  2. 回调中逐设备 hwinfo_device_clone() → owned 拷贝（独立于快照）
+  3. devinfo_free() → 快照失效，owned 数据已脱钩
+
+工作线程池：
+  4. 每个 owned 设备按分类分派深度采集：
+     PCI → /dev/pci ioctl 配置空间 / NVMe → ioctl / USB → libusb
+  5. 采集结果合并到 HardwareModel
+  6. depth 字段标记完整度，GUI/CLI 据此渲染
+```
+
+**并发模型核心依据**：`libdevinfo` 快照句柄不是线程安全的，`devinfo_free()` 后所有指针立即失效。因此**绝不在工作线程访问 devinfo 句柄**；深度采集（NVMe ioctl、`/dev/pci` ioctl、`libusb`）不依赖快照，可安全并发。
+
+### 2.3 降级策略
+
+`depth` 字段贯穿全流程：
+
+| 深度 | 含义 | 触发条件 |
+| :--- | :--- | :--- |
+| `DEPTH_TREE` | 仅 libdevinfo 基础信息 | 非 root，或深度采集未执行 |
+| `DEPTH_SYSCTL` | 补充了 sysctl 属性 | 传感器/网络采集完成 |
+| `DEPTH_FULL` | 专项深度采集完成 | root 权限下 NVMe/PCI/SMBIOS 全部成功 |
+
+非 root 运行时设备**不会消失**，只是 `depth` 较低，输出层标注“需要 root 获取更多信息”。
+
+---
+
+## 三、FFI 契约层（`hwinfo_core.h`）
+
+### 3.1 设计规则
+
+| 规则 | 说明 |
+| :--- | :--- |
+| **不透明句柄** | `hwinfo_device_t` 仅暴露为不透明指针，C 内部结构变更不影响 ABI |
+| **错误经输出参数返回** | 不用全局 `last_error`（线程安全隐患），每个可能失败的函数接收 `hwinfo_error_detail_t *err` |
+| **字符串统一借用语义** | `hwinfo_str_t` 仅在回调作用域内有效；跨回调保留必须 `hwinfo_device_clone()` 或 `.to_owned()`。所有权不在同一类型中混淆 |
+| **释放函数配套** | C 分配对象必有 `hwinfo_*_free`，Rust `Drop` 调用唯一释放点 |
+| **回调线程契约** | `hwinfo_tree_walk` 的回调在调用线程同步执行；Rust 侧**不加** `Send + 'static` 约束（见 §5.2） |
+
+### 3.2 完整头文件
+
+```c
+/*
+ * hwinfo_core.h — FreeBSD 硬件信息采集核心 FFI 契约（ABI v1）
+ *
+ * 本头文件是 C 核心与 Rust 封装层之间**唯一的信任边界**：
+ *   - 所有导出符号使用 hwinfo_ 前缀；
+ *   - 设备句柄不透明，C 内部结构变化不影响 ABI；
+ *   - 字符串为「借用 + 长度」语义，跨作用域必须显式克隆；
+ *   - 错误统一经输出参数 hwinfo_error_detail_t *err 返回，无全局状态。
+ *
+ * 线程契约：hwinfo_tree_walk() 的回调在**调用线程同步执行**。
+ *           libdevinfo 快照不是线程安全的；遍历结束前不得把 dev 指针带到其他线程。
+ *
+ * ABI 规则：版本号只增不减；结构体/枚举只允许尾部追加，不得重排既有字段。
+ */
+#ifndef HWINFO_CORE_H
+#define HWINFO_CORE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ============================ 版本与 ABI ============================ */
+#define HWINFO_CORE_ABI_VERSION 1
+
+/* 返回当前库实现的 ABI 版本。
+ * Rust 侧初始化时必须把它与编译期常量 HWINFO_CORE_ABI_VERSION 比对，
+ * 不匹配应在封装层直接 panic，不得进入 unsafe。 */
+uint32_t hwinfo_core_abi_version(void);
+
+/* ================================ 错误 ============================== */
+typedef enum {
+    HWINFO_OK = 0,
+    HWINFO_ERR_PERM,        /* 权限不足（非 root / EACCES / EPERM） */
+    HWINFO_ERR_IOCTL,       /* ioctl 失败，细节见 sys_errno */
+    HWINFO_ERR_NOT_FOUND,   /* 设备或属性不存在 */
+    HWINFO_ERR_NOMEM,       /* 内存分配失败 */
+    HWINFO_ERR_INVALID_ARG, /* 调用方参数非法 */
+    HWINFO_ERR_TIMEOUT,     /* 设备无响应 */
+    HWINFO_ERR_UNSUPPORTED, /* 硬件/内核版本不支持该能力 */
+    HWINFO_ERR_INTERNAL     /* 内部错误（不变量被破坏） */
+} hwinfo_error_t;
+
+/*
+ * 错误详情。
+ * 契约：
+ *   - 每个可能失败的函数在入口把 err->code 置为 HWINFO_OK；
+ *   - err 允许为 NULL（调用方不关心细节），实现必须判空；
+ *   - message 指向静态字符串，调用方不释放；sys_errno 为 0 表示无系统错误。
+ */
+typedef struct {
+    hwinfo_error_t code;
+    int            sys_errno;
+    const char    *message;
+} hwinfo_error_detail_t;
+
+/* ========================= 字符串：借用语义 ========================= */
+/*
+ * data 不以 NUL 结尾，长度由 len 给出；仅在产生它的作用域内有效：
+ *   - 回调内产生 → 本次回调期间有效；
+ *   - owned 设备产生 → 直到 hwinfo_device_free 为止。
+ *
+ * 空串契约：len == 0 时 data 可为 NULL，也可指向空字符串；
+ *           调用方必须先判断 len，再解引用 data。
+ */
+typedef struct {
+    const char *data;
+    size_t      len;
+} hwinfo_str_t;
+
+/* ====================== 设备句柄与分类（不透明） ==================== */
+typedef struct hwinfo_device hwinfo_device_t;
+
+typedef enum {
+    HWINFO_DEV_UNKNOWN = 0,
+    HWINFO_DEV_PCI,
+    HWINFO_DEV_USB,
+    HWINFO_DEV_CPU,
+    HWINFO_DEV_STORAGE
+} hwinfo_dev_class_t;
+
+/*
+ * 遍历回调，在调用线程同步执行；dev 仅在本次回调期间有效。
+ *
+ * 返回值语义：
+ *   返回 0 继续遍历；
+ *   返回非零请求提前停止：
+ *     - 若已把 err->code 置为 HWINFO_OK 之外的值，hwinfo_tree_walk 返回该错误码；
+ *     - 否则视为**正常提前停止**，hwinfo_tree_walk 返回 HWINFO_OK。
+ */
+typedef int (*hwinfo_visit_fn)(const hwinfo_device_t *dev,
+                               void *userdata,
+                               hwinfo_error_detail_t *err);
+
+/*
+ * 遍历整棵设备树。
+ * 内部流程：devinfo_init() 取快照 → 递归遍历（库只提供直接子节点迭代）
+ *          → 逐设备回调 → devinfo_free() 释放快照。
+ * 快照在函数返回前释放；回调中拿到的 dev 不得在回调外保留指针。
+ */
+hwinfo_error_t hwinfo_tree_walk(hwinfo_visit_fn cb,
+                                void *userdata,
+                                hwinfo_error_detail_t *err);
+
+/* ==================== 设备访问器（dev 有效期内） ==================== */
+/* 设备名（struct devinfo_dev.dd_name），可能为空串（未命名设备）。 */
+hwinfo_str_t hwinfo_device_name(const hwinfo_device_t *dev);
+
+/* 驱动名（dd_drivername），可能为空串。 */
+hwinfo_str_t hwinfo_device_driver(const hwinfo_device_t *dev);
+
+/* 人类可读描述（dd_desc，如 "Host to PCI bridge"），可能为空串；GUI 展示用。 */
+hwinfo_str_t hwinfo_device_desc(const hwinfo_device_t *dev);
+
+/* PnP 信息（dd_pnpinfo，含 vendor=/device=/class= 等键值），可能为空串。 */
+hwinfo_str_t hwinfo_device_pnpinfo(const hwinfo_device_t *dev);
+
+/* 位置信息（dd_location，含 slot=/function=/dbsf= 等），可能为空串。 */
+hwinfo_str_t hwinfo_device_location(const hwinfo_device_t *dev);
+
+/* 设备分类（分类只做解释层，发现层永远是 libdevinfo 原始数据）。 */
+hwinfo_dev_class_t hwinfo_device_class(const hwinfo_device_t *dev);
+
+/*
+ * 从 dd_pnpinfo 解析 24-bit PCI Class Code（Base/SubClass/ProgIF）。
+ * 非 PCI 设备或 pnpinfo 中无 class= 时返回 HWINFO_ERR_NOT_FOUND。
+ */
+hwinfo_error_t hwinfo_device_pci_class_code(const hwinfo_device_t *dev,
+                                            uint32_t *out_cc,
+                                            hwinfo_error_detail_t *err);
+
+/* ========================== 所有权转移 ============================ */
+/*
+ * 深拷贝：返回对象完全独立于 devinfo 快照，可跨回调/线程使用。
+ * 契约：
+ *   - 必须用 hwinfo_device_free 释放；不得重复释放；不得 free() 裸指针；
+ *   - 失败返回 NULL 并填 err（INVALID_ARG / NOMEM）；
+ *   - 逐字段 strdup，任一失败时统一走清理路径，不泄漏；
+ *   - 各字段可能为空串，clone 时空串也必须正常 strdup。
+ */
+hwinfo_device_t *hwinfo_device_clone(const hwinfo_device_t *dev,
+                                     hwinfo_error_detail_t *err);
+
+void hwinfo_device_free(hwinfo_device_t *dev);
+
+/* ================= 专项采集：NVMe SMART（需 root） ================= */
+typedef struct {
+    double   temperature_c;      /* 开尔文→摄氏度换算后 */
+    uint8_t  percentage_used;
+    uint8_t  available_spare;
+    uint8_t  critical_warning;
+    uint64_t data_units_read;
+    uint64_t data_units_written;
+} hwinfo_nvme_smart_t;
+
+/*
+ * 通过 /dev/nvmeX 的 NVME_PASSTHROUGH_CMD ioctl 读取 SMART/Health（LID=0x02）。
+ * 非 root 返回 HWINFO_ERR_PERM；设备不匹配返回 HWINFO_ERR_NOT_FOUND。
+ * 本接口的 opaque 辅助函数设计使 Rust 侧无需接触 NVMe 结构体布局。
+ */
+hwinfo_error_t hwinfo_nvme_read_smart(const hwinfo_device_t *dev,
+                                      hwinfo_nvme_smart_t *out,
+                                      hwinfo_error_detail_t *err);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* HWINFO_CORE_H */
+```
+
+---
+
+## 四、C 核心层（`core-c/src/`）
+
+### 4.1 模块职责与依赖边界
+
+| 目录 | 职责 | 依赖 | 关键文件 |
+| :--- | :--- | :--- | :--- |
+| `common/` | 错误构造、字符串工具、ABI 版本 | 无（最底层） | `error.c`、`str.c`、`abi.c` |
+| `tree/` | 设备树遍历、分类、clone/free | `common/` | `walk.c`、`device.c`、`classify*.c` |
+| `pci/` | Class Code 映射、配置空间读取 | `common/` | `class_table.c`、`class_lookup.c`、`config_space.c` |
+| `nvme/` | passthrough、Identify、SMART | `common/`、`pci/`（仅节点匹配） | `passthrough.c`、`smart.c`、`node_match.c` |
+| `usb/` | libusb20 枚举与匹配 | `common/` | `enumerate.c`、`descriptor.c`、`match.c` |
+| `sensors/` | sysctl 递归扫描 | `common/` | `scan.c`、`temp.c`、`volt.c`、`fan.c` |
+| `smbios/` | 入口定位、各 Type 解析 | `common/`、`vendor/smbios-parser` | `entry.c`、`parse.c`、`type*.c` |
+| `net/` | 网络接口枚举与统计 | `common/` | `ifaddrs.c`、`stats.c` |
+| `storage/` | GEOM 拓扑、CAM SMART | `common/` | `geom_topology.c`、`cam_smart.c` |
+
+**边界规则**：`tree/` 是唯一知道设备树结构的目录；其他采集器只接收不透明 `hwinfo_device_t` 句柄，不直接访问 `devinfo` 内部结构。`pci/class_table.c` 与 `pci/class_lookup.c` 分离——前者是数据表（随规范更新），后者是算法（几乎不变）。
+
+### 4.2 设备树遍历与分类
+
+- **libdevinfo 机制**：`devinfo_init()` 取快照，`devinfo_foreach_device_child()` 只遍历直接子节点，必须自行实现递归函数遍历整棵树。`struct devinfo_dev` 提供 `dd_name`（可能为空串）、`dd_drivername`、`dd_pnpinfo`、`dd_location`、`dd_desc`（可用于 GUI 描述）。
+- **PCI 识别**（`classify_pci.c`）：从 `dd_pnpinfo` 解析 `class=0x......` 得 24-bit Class Code（Base/SubClass/ProgIF）。查找采用**精确匹配 → Base Class 回退**两段式，未收录 SubClass 不会掉队。
+- **USB 识别**（`classify_usb.c`）：`dd_drivername` 前缀匹配（`umass`、`urtwn`、`usbhid` 等）+ `dd_pnpinfo` 中 `usb` 关键字兜底。
+- **CPU 识别**（`classify_cpu.c`）：`dd_name` 前缀 `cpu`。
+
+### 4.3 `hwinfo_device_clone()` 实现要点
+
+这是 FFI 边界最易出错的环节。`struct devinfo_dev` 中多个字符串指针在 `devinfo_free()` 后全部失效，克隆必须为每个字段分配独立内存并复制内容。
+
+```c
+struct hwinfo_device {
+    char *name;       /* strdup 副本 */
+    char *driver;
+    char *desc;
+    char *pnpinfo;
+    char *location;
+    hwinfo_dev_class_t cls;
+    uint32_t pci_class_code;
+    int      has_pci_class;
+};
+
+hwinfo_device_t *hwinfo_device_clone(const hwinfo_device_t *dev,
+                                     hwinfo_error_detail_t *err) {
+    if (!dev) { /* err 填充 INVALID_ARG */ return NULL; }
+    hwinfo_device_t *n = calloc(1, sizeof(*n));
+    if (!n) { /* err NOMEM */ return NULL; }
+    n->name     = dev->name     ? strdup(dev->name)     : NULL;
+    n->driver   = dev->driver   ? strdup(dev->driver)   : NULL;
+    n->desc     = dev->desc     ? strdup(dev->desc)     : NULL;
+    n->pnpinfo  = dev->pnpinfo  ? strdup(dev->pnpinfo)  : NULL;
+    n->location = dev->location ? strdup(dev->location) : NULL;
+    n->cls = dev->cls;
+    n->pci_class_code = dev->pci_class_code;
+    n->has_pci_class  = dev->has_pci_class;
+    /* 任一 strdup 失败时统一走 free 路径并返回 NOMEM */
+    return n;
+}
+
+void hwinfo_device_free(hwinfo_device_t *dev) {
+    if (!dev) return;
+    free(dev->name); free(dev->driver); free(dev->desc);
+    free(dev->pnpinfo); free(dev->location);
+    free(dev);
+}
+```
+
+**规则**：逐字段 `strdup`，不共享任何指针；`hwinfo_device_free` 是唯一释放路径；C 单元测试覆盖部分 `strdup` 失败的清理路径。必须容忍 `dd_name` / `dd_desc` 等字段返回空字符串，clone 时空串正常 `strdup`。
+
+### 4.4 专项采集模块
+
+| 模块 | 接口 | 关键点 |
+| :--- | :--- | :--- |
+| **NVMe**（`nvme/`） | `/dev/nvmeX` 的 `NVME_PASSTHROUGH_CMD` ioctl | Identify Controller（CNS=0x01）、Identify Namespace（CNS=0x00）、SMART（LID=0x02）；`node_match.c` 用 Identify 数据与 PnP 交叉匹配，不解析总线号硬映射；需 root |
+| **传感器**（`sensors/`） | sysctl 递归扫描 | 遍历 `dev.*` 与 `hw.acpi.thermal.*`，匹配 `temp`/`volt`/`fan`，`describe.c` 读伴随描述节点得可读标签；不枚举驱动名 |
+| **USB**（`usb/`） | `libusb20` API，链接 `-lusb`（BSD-2-Clause） | `libusb20_be_alloc_default` / `libusb20_be_device_foreach` / `libusb20_dev_get_device_desc`；`match.c` 与 libdevinfo 节点 VID/PID 交叉匹配 |
+| **SMBIOS**（`smbios/`） | 源码集成 `smbios-parser`（Apache 2.0） | 独立库，不依赖 `libsmbios`；`entry.c` 通过 `hint.smbios.0.mem` 或传统地址扫描定位；保留版权声明；不链接 `dmidecode`（GPL）。本机实测为 v3 (64-bit) entry point，`entry.c` 需优先处理 v3 路径；非 root 走 kenv 摘要，全表走 `/dev/mem`。 |
+| **PCI 配置空间**（`pci/config_space.c`） | ioctl(`/dev/pci`)（包含 `<sys/pciio.h>`） | 读取 BAR、PCIe Link Status；**绝对不链接 libpci (GPL)** |
+| **存储**（`storage/`） | CAM ioctl + `libgeom` | SATA/SAS SMART、GEOM 拓扑 |
+
+### 4.5 C 侧测试
+
+- 单元测试用 **ctest 或 Check** 框架，每个测试文件对应一个采集域。
+- 开发期强制 `-fsanitize=address,undefined`，`-Wall -Wextra -Werror`。
+- 重点测试 `hwinfo_device_clone` 在部分 `strdup` 失败时的清理路径。
+
+---
+
+## 五、Rust 封装层（`core-rs/src/`）
+
+### 5.1 模块职责
+
+| 模块 | 职责 | 依赖 |
+| :--- | :--- | :--- |
+| `error/` | `Error` 枚举、`Display`、`From<hwinfo_error_detail_t>` | `core-sys` |
+| `tree/` | `DeviceTree`、`Device`、`OwnedDevice` | `error/`、`core-sys` |
+| `model/` | `HardwareModel` 及各类详情结构（`serde`） | `tree/` 的 owned 类型 |
+| `collector/` | 调度与各域深度采集封装 | `tree/`、`model/`、`error/` |
+| `util/` | `hwinfo_str_t` → `&str` 边界转换 | `core-sys` |
+
+**边界规则**：`collector/` 不直接调用 `core-sys`，只通过 `tree/` 的 owned 类型和 `error/` 的错误类型工作；`model/` 不依赖 `collector/`，保证数据模型可独立序列化。
+
+### 5.2 安全封装骨架
+
+```rust
+// core-rs/src/tree/mod.rs
+pub struct DeviceTree { /* 内部持有 C 侧快照状态，Drop 中释放 */ }
+
+impl DeviceTree {
+    pub fn walk<F>(&self, mut f: F) -> Result<(), Error>
+    where F: FnMut(&Device) -> bool
+    {
+        // unsafe 完全封装在此模块内
+        // 回调内 hwinfo_str_t → &str（slice::from_raw_parts + 长度校验）
+        // 需要保留的字段由调用者显式 .to_owned() 或 clone_from
+    }
+}
+
+// core-rs/src/tree/owned.rs
+pub struct OwnedDevice { raw: *mut hwinfo_device_t }
+impl Drop for OwnedDevice {
+    fn drop(&mut self) {
+        unsafe { hwinfo_device_free(self.raw) } // 唯一释放点
+    }
+}
+impl OwnedDevice {
+    pub fn clone_from(dev: &Device) -> Result<Self, Error> { /* 调 hwinfo_device_clone */ }
+}
+```
+
+**关键规则**：
+
+- `unsafe` 集中在 `core-rs` 一个模块，对外只暴露 safe 函数。
+- 同步回调，**不要加 `Send + 'static`**。结果通过 userdata 回传或转为 owned 数据后跨线程分发。
+- 回调提前终止语义：回调返回非零且未填 `err` 时，视作正常提前停止，`hwinfo_tree_walk` 应返回 `HWINFO_OK`。
+- 所有 `(ptr, len)` 在边界处用 `slice::from_raw_parts` 构造，**长度校验与指针有效性同时做**。
+- 初始化时调用 `hwinfo_core_abi_version()`，不匹配直接 panic 在封装层，不进入 unsafe。
+- 回调中出现的 null、非法枚举值，在 `core-rs` 中映射为 `Result`/`Option`，不透传。
+
+### 5.3 并发调度
+
+1. 主线程 `DeviceTree::walk()`，回调中逐设备 `OwnedDevice::clone_from` 拷贝基础属性。
+2. 遍历完成后快照释放，owned 数据全部脱钩。
+3. 工作线程池（`std::thread` 或 `tokio::task::spawn_blocking`）按分类分派深度采集。
+4. 结果合并到 `HardwareModel`（`serde` 可序列化），`depth` 标记完整度。
+
+---
+
+## 六、前端层
+
+### 6.1 CLI（`cli/`）
+
+- `clap` 解析参数：`--format text|json`、`--depth tree|sysctl|full`、`--theme light|dark`（仅 ANSI 着色）。
+- `output/` 下 `text.rs` 与 `json.rs` 分离，实现同一 `Output` trait。
+
+### 6.2 GUI（`gui/`，gtk4-rs，MIT 许可）
+
+- 系统依赖：`pkg install gtk4 glib pkgconf`。
+- **双主题**：`theme/` 下 `light.rs` 与 `dark.rs` 各自独立色表，`mod.rs` 只做查表。绘制只调 `theme_color(role)`，不写死色值。
+- **图标**：`icon/` 加载 SVG，`currentColor` 随主题切换，波形品牌红两主题各一变体；PNG 预渲染各尺寸。
+- **控件**：`widgets/` 每个控件一个文件，可独立测试渲染逻辑。
+- **CLI 与 GUI 互不引用**，都只依赖 `core-rs` 的 `model/` 与 `collector/`。
+
+---
+
+## 七、完整目录结构
+
+```text
+hwinfo-freebsd/
+├── Cargo.toml                         # workspace 根
+├── README.md
+├── LICENSE
+│
+├── core-c/
+│   ├── include/
+│   │   ├── hwinfo_core.h              # 对外 FFI 契约
+│   │   └── internal/                  # 内部头文件
+│   │       ├── hwinfo_common.h
+│   │       ├── hwinfo_tree.h
+│   │       ├── hwinfo_pci.h
+│   │       ├── hwinfo_nvme.h
+│   │       ├── hwinfo_usb.h
+│   │       ├── hwinfo_sensors.h
+│   │       ├── hwinfo_smbios.h
+│   │       ├── hwinfo_net.h
+│   │       └── hwinfo_storage.h
+│   ├── src/
+│   │   ├── common/    (error.c, str.c, abi.c)
+│   │   ├── tree/      (walk.c, device.c, classify*.c)
+│   │   ├── pci/       (class_table.c, class_lookup.c, config_space.c, dispatch.c)
+│   │   ├── nvme/      (passthrough.c, identify_ctrl.c, identify_ns.c, smart.c, node_match.c)
+│   │   ├── usb/       (enumerate.c, descriptor.c, match.c)
+│   │   ├── sensors/   (scan.c, temp.c, volt.c, fan.c, describe.c)
+│   │   ├── smbios/    (entry.c, parse.c, type0_bios.c, type1_system.c, type2_board.c, type17_memory.c)
+│   │   ├── net/       (ifaddrs.c, stats.c)
+│   │   └── storage/   (geom_topology.c, cam_smart.c)
+│   ├── vendor/smbios-parser/          # 源码集成，保留 Apache 2.0 声明
+│   └── tests/         (test_classify.c, test_device_clone.c, test_class_table.c, test_error.c)
+│
+├── core-sys/          (build.rs + src/lib.rs)
+├── core-rs/src/
+│   ├── lib.rs
+│   ├── error/         (mod.rs, display.rs)
+│   ├── tree/          (mod.rs, walk.rs, device.rs, owned.rs)
+│   ├── model/         (mod.rs, device.rs, cpu.rs, pci.rs, nvme.rs, usb.rs, sensor.rs, memory.rs, net.rs, depth.rs)
+│   ├── collector/     (mod.rs, pci.rs, nvme.rs, usb.rs, sensors.rs, net.rs, smbios.rs)
+│   └── util/          (str.rs)
+├── core-rs/tests/     (ffi_smoke.rs, classify.rs)
+│
+├── cli/src/           (main.rs, output/{mod,text,json}.rs, theme.rs)
+├── cli/tests/         (degrade_nonroot.rs)
+├── gui/src/
+│   ├── main.rs, app.rs
+│   ├── window/        (mod.rs, tree_view.rs, detail_panel.rs)
+│   ├── theme/         (mod.rs, light.rs, dark.rs)
+│   ├── icon/          (mod.rs)
+│   └── widgets/       (smart_bar.rs, sensor_card.rs, pci_badge.rs)
+│
+├── assets/icon/       (icon.svg, light/*.png, dark/*.png)
+├── assets/palette.csv
+└── docs/              (ffi-contract.md, architecture.md, module-map.md, testing.md)
+```
+
+---
+
+## 八、构建系统
+
+### 8.1 `core-sys/build.rs`（完整配置）
+
+```rust
+// core-sys/build.rs — 编译 C 核心并生成 bindgen 绑定
+//
+// 环境前提（本机 FreeBSD 15.2 实测）：
+//   - build script 的 CWD 是 core-sys/，所有路径必须基于 CARGO_MANIFEST_DIR；
+//   - FreeBSD base 库没有 .pc 文件，pkg-config 探测失败后回退到 -l 链接名；
+//   - FreeBSD 没有 librt，不得链接 rt；
+//   - libusb 的链接名是 -lusb（源码即原 libusb20，BSD-2-Clause）；
+//   - libclang 由仓库根 .cargo/config.toml 的 [env] LIBCLANG_PATH 提供。
+
+fn main() {
+    // 0. 所有路径基于 CARGO_MANIFEST_DIR：
+    //    build script 的 CWD 是 core-sys/，直接用 "core-c/..." 相对路径会找错目录。
+    let manifest_dir =
+        std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    let core_c = manifest_dir.join("../core-c");
+    let include = core_c.join("include");
+    let include_internal = include.join("internal");
+    let vendor = core_c.join("vendor/smbios-parser");
+
+    println!("cargo:rerun-if-changed={}", core_c.display());
+
+    // 1. 编译 C 核心：glob 收集，新增采集器无需改构建脚本
+    let pattern = core_c.join("src/**/*.c");
+    let sources = glob::glob(&pattern.to_string_lossy()).unwrap();
+    cc::Build::new()
+        .files(sources.filter_map(Result::ok))
+        .include(&include)
+        .include(&include_internal)
+        .include(&vendor)
+        .warnings(true)
+        .flag_if_supported("-std=c11")
+        .flag_if_supported("-Wall")
+        .flag_if_supported("-Wextra")
+        .flag_if_supported("-Werror") // 开发期开启；vendor 第三方代码除外
+        .compile("hwinfo_core");
+
+    // 2. vendor 第三方源码单独编译：不套 -Werror，避免第三方告警阻断构建
+    let vendor_pattern = vendor.join("**/*.c");
+    let vendor_sources = glob::glob(&vendor_pattern.to_string_lossy()).unwrap();
+    let vendor_files: Vec<_> = vendor_sources.filter_map(Result::ok).collect();
+    if !vendor_files.is_empty() {
+        cc::Build::new()
+            .files(&vendor_files)
+            .include(&vendor)
+            .warnings(true)
+            .flag_if_supported("-std=c11")
+            .compile("hwinfo_vendor");
+    }
+
+    // 3. 链接系统库：FreeBSD base 库无 .pc 文件，pkg-config 探测失败则回退到 -l。
+    //    链接名：devinfo、geom、usb（源码即原 libusb20，BSD-2-Clause）；绝不链接 libpci（GPL）。
+    //    注意：FreeBSD 无 librt，不得链接 rt。
+    let libs = ["libdevinfo", "libgeom", "usb"];
+    for name in libs {
+        if pkg_config::Config::new().probe(name).is_err() {
+            println!("cargo:rustc-link-lib={}", name.trim_start_matches("lib"));
+        }
+    }
+
+    // 4. bindgen：复杂类型标 opaque，经辅助函数访问
+    //    libclang 由仓库根 .cargo/config.toml 的 [env] LIBCLANG_PATH 提供
+    let bindings = bindgen::Builder::default()
+        .header(include.join("hwinfo_core.h").to_string_lossy())
+        .allowlist_type("hwinfo_.*")
+        .allowlist_function("hwinfo_.*")
+        .allowlist_var("HWINFO_.*")
+        .opaque_type("nvme_pt_command")
+        .opaque_type("nvme_controller_data")
+        .opaque_type("nvme_health_information_page")
+        .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
+        .generate()
+        .expect("bindgen failed");
+    bindings
+        .write_to_file(
+            std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("bindings.rs"),
+        )
+        .unwrap();
+}
+```
+
+**要点**：NVMe 相关结构在 C 侧已由 `hwinfo_nvme_read_smart` 等辅助函数封装，Rust 侧不直接操作结构体字段，`opaque_type` 不会损失功能，反而避免 bindgen 对位域/128 位字段的转换问题。
+
+**本机环境要点**：build script 的 CWD 是 `core-sys/`，所有路径必须基于 `CARGO_MANIFEST_DIR` 拼接；FreeBSD base 库没有 `.pc` 文件，`pkg-config` 探测失败后回退 `-l`；**FreeBSD 无 `librt`，禁止链接 `rt`**；`libusb` 的链接名是 `-lusb`；libclang 在 `/usr/local/llvm19/lib`（PATH 里只有 `llvm-config19`），通过仓库根 `.cargo/config.toml` 的 `[env] LIBCLANG_PATH` 注入；vendor 第三方源码单独编译且不套 `-Werror`。
+
+### 8.2 构建命令
+
+```bash
+pkg install gtk4 glib pkgconf                 # root（Rust 用 rustup 用户级安装亦可）
+cargo build --release -p cli -p gui
+# 自动触发 build.rs：编译 C 核心 → pkg-config 链接 → bindgen 生成绑定
+```
+
+---
+
+## 九、测试策略
+
+| 层级 | 方法 | 工具 |
+| :--- | :--- | :--- |
+| **C 核心** | 分类逻辑、clone/free 配对、部分 strdup 失败清理 | ctest / Check + ASan/UBSan |
+| **FFI 边界** | 异常 `(ptr, len)`、null、超长字符串输入 | cargo-fuzz / AFL |
+| **安全封装** | `Drop` 释放、`Result` 映射、null 处理、ABI 版本校验 | `cargo test`，`#[cfg(target_os = "freebsd")]` 条件编译 |
+| **集成** | 真实 FreeBSD 环境对比 `dmidecode`/`pciconf`/`nvmecontrol` 输出 | 脚本比对 |
+| **降级** | 非 root 全流程，所有设备以较低 depth 呈现，不崩溃 | 手动 + 脚本 |
+| **FFI 冒烟** | 最小 `DeviceTree::walk` 断言设备树非空 | `core-rs/tests/ffi_smoke.rs` |
+
+---
+
+## 十、许可证合规矩阵
+
+| 依赖 | 许可证 | 分发状态 |
+| :--- | :--- | :--- |
+| `libdevinfo` | BSD | ✅ 直接链接 |
+| `libusb`（FreeBSD base，源码即原 libusb20，链接 `-lusb`） | BSD-2-Clause | ✅ 直接链接 |
+| `libgeom` | BSD | ✅ 直接链接 |
+| `smbios-parser` | Apache 2.0 | ✅ 源码集成，保留版权声明 |
+| gtk4-rs | MIT | ✅ 直接链接 |
+| GTK4 运行时 | LGPL-2.1+ | ✅ 动态链接（无 BSD 等价物） |
+| ❌ `dmidecode` | GPL | 排除，不链接不嵌入 |
+| ❌ `libpci`（pciutils） | GPL-2.0-or-later | 排除；PCI 配置空间改走 `/dev/pci` ioctl |
+| ❌ 上游 `libusb-1.0` | LGPL-2.1+ | 已替换为 FreeBSD base `libusb`（BSD-2-Clause） |
+
+---
+
+## 十一、交付里程碑与开发节奏
+
+| 阶段 | 涉及目录 | 交付内容 | 验收标准 | M3+ 需 root 验收 |
+| :--- | :--- | :--- | :--- | :--- |
+| **第 1 周** | `common/`、`tree/`、`core-sys/`、`core-rs/tree/` | 仓库结构；`hwinfo_core.h` 初版；`device_tree.c` 最小版（遍历打印设备名）；`core-sys`/`core-rs` 骨架编译通过 | `DeviceTree::walk` 能输出设备列表，bindgen 绑定正确 | 否 |
+| **第 2 周** | `tree/classify_*.c`、`pci/class_table.c`、`pci/class_lookup.c` | 加入 PCI/USB/CPU 分类；`DeviceTree::walk` 安全封装；首个集成测试验证分类结果 | 分类测试通过；ASan 下无内存错误 | 否 |
+| **第 3 周** | `sensors/`、`net/`、`core-rs/collector/{sensors,net}.rs` | M2：传感器 + 网络接口（getifaddrs + sysctl） | 传感器递归扫描覆盖 `coretemp`/`acpi_thermal`/`aibs`；getifaddrs 枚举全部接口 | 否（纯 sysctl/getifaddrs） |
+| **后续** | `nvme/`、`usb/`、`smbios/`、`storage/`、`gui/` | M3 PCI 深度 + NVMe SMART；M4 USB + CAM；M5 SMBIOS；M6 GUI + 双主题 + 降级 | 按里程碑验收 | M3：PCI 配置空间、NVMe SMART **是**；M4：USB 描述符、CAM SMART **是**；M5：SMBIOS 全表 **是**；M6：GUI **否** |
+
+**第 1 周优先验证 FFI 边界**：先实现最简单的 `hwinfo_tree_walk` 与设备名访问器，确认 bindgen 绑定、回调、字符串转换全部正确，再扩展 C 模块。
+
+---
+
+## 十二、风险清单与缓解
+
+| 风险 | 缓解 |
+| :--- | :--- |
+| C 侧内存错误 Rust 编译器不可见 | ASan/UBSan 开发期强制；cargo-fuzz 对 FFI 边界异常输入 |
+| `hwinfo_device_clone` 漏复制字段导致 UAF | 逐字段 `strdup` + 统一 `hwinfo_device_free`；C 单元测试覆盖部分失败清理 |
+| bindgen 对 NVMe 复杂结构转换出错 | `opaque_type` 标记，经 `hwinfo_nvme_read_smart` 辅助函数访问 |
+| `smbios-parser` 编译依赖 | 独立库，源码编入 `core-c`；保留 Apache 2.0 声明 |
+| GTK4 Rust 绑定版本波动 | 锁定 crate 版本，15.2 先行验证；GUI 受阻不影响 CLI 交付 |
+| libdevinfo 快照非线程安全 | 严格“主线程遍历 + 拷贝 + 释放 → 工作线程采集”顺序 |
+| 回调线程假设错误 | 同步回调不加 `Send + 'static`；结果经 userdata/owned 数据回传，文档注明同步执行于调用线程 |
+| `hwinfo_last_error` 全局状态串台 | 已改为输出参数 `hwinfo_error_detail_t *err`，无共享状态 |
+
+---
+
+## 十三、开发规范
+
+### 13.1 文件规模控制
+
+| 文件类型 | 目标行数 | 超出时拆分方向 |
+| :--- | :--- | :--- |
+| 采集逻辑 `.c` | ≤ 300 行 | 按命令/Type 拆分（如 `smart.c` 只做 LID=0x02） |
+| 数据表 `.c` | 不限 | 表本身就是数据，行数多不代表复杂 |
+| Rust 模块 `.rs` | ≤ 250 行 | 按职责拆子模块 |
+| 前端控件 `.rs` | ≤ 200 行 | 一个控件一个文件，复杂控件拆 `render.rs` + `state.rs` |
+
+### 13.2 编码约定
+
+- **C 侧**：所有公共函数必须检查参数并填充 `err`；所有分配必须有对应释放；禁止在回调中保存 `hwinfo_device_t` 指针。
+- **Rust 侧**：`unsafe` 仅出现在 `core-rs/src/util/str.rs` 和 `tree/` 的边界模块；所有 safe 函数不得接收裸指针；`Drop` 中只调 C 侧释放函数。
+- **提交前检查**：`cargo clippy -- -D warnings`、`cargo fmt --check`、C 侧 ASan 构建通过。
+
+### 13.3 新增采集器的标准流程
+
+1. `core-c/src/<domain>/` 新建目录，按职责分文件（如 `nvme/` 的 passthrough/identify/smart 分离）。
+2. `core-c/include/internal/hwinfo_<domain>.h` 声明内部接口。
+3. 若需暴露给 Rust，在 `hwinfo_core.h` 增加访问器函数（不透明句柄 + 输出参数）。
+4. `core-rs/src/model/<domain>.rs` 新建详情结构（`serde`）。
+5. `core-rs/src/collector/<domain>.rs` 新建采集封装。
+6. `core-c/tests/test_<domain>.c` 与 `core-rs` 模块内 `#[cfg(test)]` 测试。
+7. `build.rs` 的 glob 自动纳入新 C 文件，**无需修改构建脚本**。
+
+---
+
+本文档是项目开发的单一事实来源。实现过程中任何偏离本文档的决策，需先更新本文档再改代码。下一步建议从**第 1 周的 `common/` + `tree/` 最小骨架**开始，优先跑通 `hwinfo_tree_walk` 的 FFI 冒烟测试，再逐层填充。

@@ -1,0 +1,7 @@
+# 本机 FreeBSD 15.2 实测环境：
+#   - base clang 21 自带的安装不含 libclang.so；
+#   - libclang 由 pkg `llvm19` 提供，位于 /usr/local/llvm19/lib；
+#   - PATH 中只有 llvm-config19（没有 llvm-config 软链），clang-sys 自动发现会失败。
+# 因此给 build script（bindgen/clang-sys）显式注入 LIBCLANG_PATH。
+[env]
+LIBCLANG_PATH = "/usr/local/llvm19/lib"

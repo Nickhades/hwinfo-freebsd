@@ -1,0 +1,117 @@
+# AGENTS.md — 执行清单与环境事实（非规格书）
+
+> 规格书（SSOT）= 本目录 `项目清单.txt`（已同步至 ABI v1 定稿与 build.rs 实现）。
+> 本文件只做两件事：1) 把 SSOT 不可妥协的规则压缩成执行清单；2) 记录本机实测的环境事实与坑。
+> **冲突时以 SSOT 为准。任何偏离 SSOT 的设计，必须先把 SSOT 改掉，再改代码。**
+
+## 0. 项目一句话
+
+FreeBSD 15.2 原生硬件信息采集：C 核心碰硬件 → `hwinfo_core.h` 唯一 FFI 边界 → Rust 安全封装 + serde 建模 → CLI(text/json) + GTK4 GUI（浅/暗双主题）；全流程用 `depth` 表达降级。
+
+## 1. 三条铁律（违反即返工）
+
+1. **可分发下游 / 禁 GPL**：禁 `dmidecode`、`CPU-X`、`pciutils`/`libpci`（GPL-2.0-or-later）、上游 LGPL `libusb-1.0`。FreeBSD base 的 `-lusb`（源码即 libusb20，BSD-2-Clause）可用；PCI 配置空间走 `/dev/pci` ioctl。
+2. **不硬编码**：发现层全部动态探测（libdevinfo / sysctl / ioctl）；分类映射表只做解释层。
+3. **FFI 是唯一信任边界**：`hwinfo_device_t` 不透明；ABI 只尾部追加；`unsafe` 只在 `core-rs/src/util/str.rs` 与 `tree/` 边界；对外只暴露 safe 函数。
+
+## 2. 并发顺序（死规则）
+
+```text
+主线程：devinfo_init() → 回调内逐设备 hwinfo_device_clone()（逐字段 strdup）
+      → devinfo_free()（owned 已脱钩）
+工作线程池：只对 owned 设备深度采集（NVMe ioctl / /dev/pci ioctl / libusb / CAM）
+      → 合并 HardwareModel → depth 标记
+```
+
+**任何工作线程都不得触碰 devinfo 句柄/指针。**
+
+## 3. FFI 契约（以 `core-c/include/hwinfo_core.h` 为准，ABI v1）
+
+- 错误经 `hwinfo_error_detail_t *err` 输出；入口先置 `HWINFO_OK`；err 可为 NULL；message 为静态串。
+- `hwinfo_str_t{data,len}` 借用语义、非 NUL 结尾、**空串合法（len==0 时 data 可为 NULL）**；跨作用域必须 clone/`to_owned`。
+- 回调同步执行于调用线程；**不加 `Send + 'static`**；结果经 userdata / owned 数据回传。
+- 回调提前终止：返回非零且未填 err → 正常提前停止，`hwinfo_tree_walk` 返回 `HWINFO_OK`。
+- C 分配必有 free；Rust `Drop` 唯一释放点；clone 逐字段 strdup，任一失败统一清理。
+- `hwinfo_core_abi_version()` 与 `HWINFO_CORE_ABI_VERSION` 不匹配 → 封装层 panic。
+- ABI v1 现有访问器：name/driver/desc/pnpinfo/location/class + pci_class_code + clone/free + nvme_read_smart。
+
+## 4. 编码规范与文件规模
+
+| 文件类型 | 上限 | 超限拆法 |
+| :--- | :--- | :--- |
+| 采集逻辑 `.c` | ≤300 行 | 按命令/Type 拆 |
+| 数据表 `.c` | 不限 | 表是数据，非复杂度 |
+| Rust 模块 `.rs` | ≤250 行 | 按职责拆子模块 |
+| 前端控件 `.rs` | ≤200 行 | 一控件一文件 |
+
+- C：公共函数查参填 err；所有分配有释放；禁止在回调保存 dev 指针。
+- Rust：safe 函数不收裸指针；`(ptr,len)` 边界同时校验长度与指针；Drop 只调 C 释放函数。
+- 提交门禁：`cargo fmt --all --check`、`cargo clippy --all-targets -- -D warnings`、C 侧 ASan/UBSan、非 root 全流程不崩。
+
+## 5. 新增采集器流程（SSOT 13.3）
+
+1. `core-c/src/<domain>/` 分文件 → 2. `include/internal/hwinfo_<domain>.h` → 3. 需暴露才扩 `hwinfo_core.h` → 4. `core-rs/model/<domain>.rs` → 5. `core-rs/collector/<domain>.rs` → 6. C 测试 + Rust `#[cfg(test)]` → 7. build.rs glob 自动纳入（路径基于 `CARGO_MANIFEST_DIR`）。
+
+## 6. 本机环境事实（2026-11-27 实测）
+
+| 项 | 事实 |
+| :--- | :--- |
+| OS | **FreeBSD 15.2-BETA3** amd64（releng/15.2-n286754），kern.osreldate 1502000 |
+| 硬件 | AMD Ryzen 7 7840H（16 CPU）、16 GB、SAMSUNG MZVLB512HBJQ-000L2 NVMe（`nda0`，477G）、Lenovo Legion R7000 APH9；SMBIOS 3.4，entry point **v3 (64-bit)** @ `0x5166f000` |
+| 编译器 | `/usr/bin/cc` = clang 21.1.8；base ASan/UBSan runtime 可用 |
+| **Rust** | **rustup 用户级已装**：rustc/cargo **1.100.0**（`~/.cargo/bin`，未写入 shell PATH）；rustfmt、clippy 已装 |
+| Crate 源 | `index.crates.io` / `static.crates.io` 可达（crates.io API 403 不影响 cargo） |
+| libclang | `/usr/local/llvm19/lib/libclang.so`，**必须** `LIBCLANG_PATH`（已在 `.cargo/config.toml` 注入）；PATH 里只有 `llvm-config19` |
+| 已装 | gtk4 4.22.5（dev + pkg-config）、pkgconf、cmake、ninja、llvm19、libpciaccess 0.19(MIT)、libpci 3.15.0(**GPL，禁用**)、Xorg（`DISPLAY=:0.0`，GUI 可本机测） |
+| root | **已配置免密 sudo**（`/usr/local/etc/sudoers.d/90-zxy-nopasswd`，0440，`sudo -n` 已验证）；`pkg` 被 node_modules 抢占（用 `/usr/sbin/pkg`）；**无 `librt`** |
+| 非 root 可用 | devinfo 全树（340 设备）、`/dev/pci` `PCIOCGETCONF`、`kenv` 28 个 `smbios.*`、geom、ACPI 温度 |
+| 非 root 被拒 | `PCIOCREAD`(EPERM)、`/dev/nvme*`(0600 root:wheel)、`/dev/mem`(0640 root:kmem)、`/dev/xpt0`、libusb 枚举、CAM（以上均已经 root 侧验证可读） |
+| 链接名实测 | `-ldevinfo`、`-lgeom`、`-lusb` 可用；`-lusb20` **失败**；`-lpci` 不可用且 GPL |
+
+## 7. 当前进度（W1：FFI 骨架 + C 核心树层）
+
+```text
+Cargo.toml                          # workspace: members = ["core-sys"]
+.cargo/config.toml                  # LIBCLANG_PATH=/usr/local/llvm19/lib
+.gitignore
+core-c/include/hwinfo_core.h        # ABI v1 定稿（desc 访问器/空串/提前停止契约）
+core-c/include/internal/hwinfo_common.h
+core-c/include/internal/hwinfo_tree.h
+core-c/src/common/{abi,error,str}.c
+core-c/src/tree/{walk,device,classify,classify_pci,classify_cpu,classify_usb}.c
+core-sys/{Cargo.toml,build.rs,src/lib.rs}
+# build.rs 实测 link 行：-l static=hwinfo_core -l devinfo -l geom -l usb
+```
+
+已验证（本机 FreeBSD 15.2-BETA3，ASan+UBSan 全绿）：
+- 递归遍历 340 设备；**PCI=41（与 `pciconf -l` 完全一致）、USB=12、CPU=16、空名设备=111**；
+- clone 深拷贝在 `devinfo_free()` 之后字符串仍有效（name/desc 长度和一致，无 UAF）；
+- 提前停止（非零 + 未填 err → `HWINFO_OK`）与错误传播（非零 + 填 err → 该错误码）通过；`err=NULL`、非法参数、`clone(NULL)` 均通过；
+- 头文件独立 `cc -std=c11 -Wall -Wextra -Werror -pedantic` 编译通过；
+- `cargo build -p core-sys`（clang 21 `-Werror` + bindgen 0.73.2/libclang19）、`cargo test` 2/2、fmt/clippy 全绿；
+- 已修 bug：`strstr("class=0x")` 曾误匹配 USB 的 `devclass=0x09`（6 台 USB 误判 PCI），改为 token 边界匹配后 PCI=41。
+
+### root 验收实测（2026-11-27，`sudo -n`）
+
+- **NVMe**：`nvmecontrol identify nvme0` OK（SAMSUNG MZVLB512HBJQ-000L2 / FW 3L1QEXF7 / NVMe 1.3.0）；
+  健康页 `nvmecontrol logpage -p 2 nvme0` → 温度 317K/43.85°C、`percentage_used=6`、`available_spare=100`、
+  `critical_warning=0x00`、`data_units_read=293746499`、`data_units_written=95924824`。
+  ⚠️ **FreeBSD 15.2 的 nvmecontrol 没有 `smart` 子命令**，对比测试要用 `logpage -p 2`。
+- **PCI**：`pciconf -r` 配置空间可读；扩展配置空间 offset 0x100 也可读（BAR / PCIe Link Status 的 M3 前提成立）。
+- **USB**：`usbconfig list` 枚举到 10 个 ugen（相机/蓝牙/手机/hub），`dump_device_desc` 可读（libusb 层 M4 前提成立）。
+- **CAM**：`camcontrol devlist` 可用（SAMSUNG … at scbus0 pass0,nda0）。
+- **SMBIOS**：`/dev/mem` @ `0x5166f000` 读到 v3 entry：anchor `_SM3_`、**checksum 校验通过**、
+  table address `0x5166d000`、max size 2394；表首 Type 0（len 26）→ M5 的 v3 路径已可实测。
+- **传感器**：`kldload amdtemp` 成功 → `dev.cpu.N.temperature` / `dev.amdtemp.N.core0.sensor0` 可用（AMD 平台无 coretemp/aibs，W3 验收按 amdtemp 调整）。
+
+## 8. 已解决的 SSOT 偏差（已在 项目清单.txt 修正）
+
+C1 `-lusb20`→`-lusb`；C2 删 libpci 改 `/dev/pci` ioctl；C3 GTK4 LGPL-2.1+ 入矩阵；C5 build.rs 用 `CARGO_MANIFEST_DIR`（并删 `-lrt`）；C6 devinfo 递归/空名/desc；C7 补 net 模块（getifaddrs）；C8 根 tests 拆到 cli/tests + core-rs/tests；C9 工具链已装。
+
+## 9. 待办 / 待决策
+
+1. **C4**：vendored `smbios-parser`（brunexgeek/smbios-parser，Apache-2.0）需验证支持 **SMBIOS 3.x 64-bit entry point**；非 root 走 kenv 摘要、全表走 `/dev/mem`(root)。
+2. ~~C10 root 验收~~ **已解除**（免密 sudo），验收数据见 §7；M3+ 可直接用 `sudo -n` 跑。
+3. ~~git init + LICENSE~~ **已完成**：main 分支首个提交；LICENSE = BSD-2-Clause；workspace 根沿用当前目录（SSOT 的 `hwinfo-freebsd/` 视为图示名）。
+4. 下一步（W1 收尾）：`core-rs/{error,tree,util,model}` → CLI 最小 text 输出 → `core-rs/tests/ffi_smoke.rs`
+   断言 340 设备 / PCI 41 / CPU 16；然后进入 M3（PCI 配置空间 + NVMe SMART，root 可测）。
