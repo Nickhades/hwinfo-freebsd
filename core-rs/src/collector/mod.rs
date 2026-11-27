@@ -4,6 +4,7 @@
 
 pub mod net;
 pub mod sensors;
+pub mod smbios;
 
 use crate::error::Error;
 use crate::ffi;
@@ -56,7 +57,13 @@ pub fn collect(tree: &DeviceTree) -> Result<HardwareModel, Error> {
 
     let sensor_readings = sensors::collect()?;
     let networks = net::collect()?;
-    Ok(HardwareModel::new(devices, sensor_readings, networks))
+    let smbios = smbios::collect()?;
+    Ok(HardwareModel::new(
+        smbios,
+        devices,
+        sensor_readings,
+        networks,
+    ))
 }
 
 /// PCI / NVMe 深度采集（M3）。

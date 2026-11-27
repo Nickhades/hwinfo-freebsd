@@ -22,6 +22,7 @@ pub use error::{CError, Error, ErrorCode};
 pub use model::{
     Depth, DeviceClass, DeviceInfo, HardwareModel, IpFamily, NetworkAddress, NetworkInterface,
     NetworkStats, NvmeControllerInfo, NvmeCriticalWarning, NvmeDevice, NvmeSmart, PciBar, PciInfo,
-    PciLink, SensorKind, SensorReading,
+    PciLink, SensorKind, SensorReading, SmbiosBios, SmbiosBoard, SmbiosInfo, SmbiosMemory,
+    SmbiosSystem,
 };
 pub use tree::{Device, DeviceTree, OwnedDevice};

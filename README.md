@@ -5,9 +5,10 @@
 
 ## 当前状态
 
-**W1 + M2 + M3 已完成**：FFI 契约（ABI v1：设备树 + 传感器/网络数组 + PCI/NVMe 精简结构）、
-`core-sys`、`core-c`（树 / 传感器 / 网络 / PCI 配置空间 / NVMe SMART）、`core-rs` 安全封装、
-CLI（text/json，含 `== DEEP ==`），17 项测试全绿。下一步：**M4 USB + CAM → M5 SMBIOS → M6 GUI**。
+**W1 + M2 + M3 + M5 已完成**：FFI 契约（ABI v1：设备树 + 传感器/网络数组 + PCI/NVMe 精简结构 +
+SMBIOS 扁平结构）、`core-sys`、`core-c`（树 / 传感器 / 网络 / PCI / NVMe / SMBIOS）、`core-rs` 安全封装、
+CLI（text/json，SMBIOS 面板置顶 + `== DEEP ==`），20 项测试全绿。
+下一步：**M6 GUI（GTK4 双主题）**，M4 USB 延后与 GUI 热插拔一起做。
 
 ## 文档
 

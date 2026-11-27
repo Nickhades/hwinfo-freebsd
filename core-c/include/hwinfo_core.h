@@ -217,6 +217,64 @@ hwinfo_error_t hwinfo_net_addresses_enumerate(hwinfo_net_address_t **out_items,
                                               hwinfo_error_detail_t *err);
 void hwinfo_net_addresses_free(hwinfo_net_address_t *items, size_t count);
 
+/* ================= SMBIOS：kenv 摘要 + /dev/mem 全表（M5） ================= */
+
+/* Linux/Windows 之外，SMBIOS 字符串统一裁剪到定长数组，Rust 无需管理 char* 生命周期。 */
+typedef struct {
+    char vendor[64];
+    char version[64];
+    char date[32];
+} hwinfo_smbios_bios_t;
+
+typedef struct {
+    char manufacturer[64];
+    char product[64];
+    char serial[64];
+} hwinfo_smbios_system_t;
+
+typedef struct {
+    char manufacturer[64];
+    char product[64];
+} hwinfo_smbios_board_t;
+
+/* 单根内存条（Type 17）；未安装的槽位 installed=0 且 size_bytes=0。 */
+typedef struct {
+    char     locator[32];
+    char     manufacturer[64];
+    char     serial[32];
+    uint64_t size_bytes;
+    uint32_t speed_mts;
+    uint16_t type;      /* SMBIOS Memory Type 原始值（0x1A=DDR4, 0x22=DDR5 …） */
+    uint8_t  installed;
+    uint8_t  _reserved[5];
+} hwinfo_smbios_memory_t;
+
+typedef struct {
+    hwinfo_smbios_bios_t   bios;
+    hwinfo_smbios_system_t system;
+    hwinfo_smbios_board_t  board;
+    uint8_t  table_major;      /* 表版本 major（如 3.4 → 3） */
+    uint8_t  table_minor;      /* 表版本 minor */
+    uint8_t  entry_point_type; /* 2 或 3；0 表示未定位到 entry */
+    uint8_t  full_parsed;      /* 1 = /dev/mem 全表解析成功；0 = 仅 kenv 摘要 */
+    uint32_t memory_count;
+    uint32_t full_error_code;  /* 全表解析失败时的 HWINFO_ERR_*；0 表示无错误 */
+} hwinfo_smbios_info_t;
+
+/*
+ * 读取 SMBIOS：
+ *   - 永远先读 kenv 摘要（smbios.system.maker 等，**非 root 可用**）；
+ *   - 若 /dev/mem 可读（root），再解析 v3/v2 entry point + 全表（含 Type 17 内存条）。
+ * 非 root 时返回 HWINFO_OK，full_parsed=0、full_error_code=HWINFO_ERR_PERM、
+ * memory 列表为空——调用方据此降级展示，不得视为失败。
+ * 成功时 *out_mems 由 C 分配，必须用 hwinfo_smbios_memory_free() 释放（无字符串指针）。
+ */
+hwinfo_error_t hwinfo_smbios_read(hwinfo_smbios_info_t *out,
+                                  hwinfo_smbios_memory_t **out_mems,
+                                  size_t *out_count,
+                                  hwinfo_error_detail_t *err);
+void hwinfo_smbios_memory_free(hwinfo_smbios_memory_t *items, size_t count);
+
 /* ============= PCI 深度：配置空间读取（需要 root，/dev/pci） ============= */
 
 /* 已解码的 BAR 描述。出于安全考虑不做「写全 1 探测大小」，size 由上层按需扩展。 */

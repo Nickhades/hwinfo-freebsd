@@ -20,6 +20,20 @@ fn format_bytes(bytes: u64) -> String {
 /// 打印分类统计（设备 / 传感器 / 网络）。
 pub fn print_stats(model: &HardwareModel) {
     println!("schema_version={}", model.schema_version);
+    match &model.smbios {
+        Some(smbios) => {
+            println!("smbios.full={}", smbios.full_parsed);
+            println!("smbios.memory={}", smbios.memory.len());
+            println!(
+                "smbios.installed={}",
+                smbios.memory.iter().filter(|m| m.installed).count()
+            );
+            if let Some(note) = &smbios.note {
+                println!("smbios.note={note}");
+            }
+        }
+        None => println!("smbios=none"),
+    }
     println!("devices={}", model.len());
     for class in [
         DeviceClass::Pci,
@@ -213,9 +227,66 @@ fn print_networks(model: &HardwareModel) {
     println!("({} interfaces)", model.networks.len());
 }
 
-/// 打印全部区块：设备、传感器、网络接口。
+/// 打印 SMBIOS 面板（用户第一眼想看的“我这是什么机器”）。
+fn print_smbios(model: &HardwareModel) {
+    let Some(smbios) = &model.smbios else {
+        println!("(no SMBIOS data)");
+        return;
+    };
+    println!(
+        "BIOS:   {} {} ({})",
+        smbios.bios.vendor.as_deref().unwrap_or("-"),
+        smbios.bios.version.as_deref().unwrap_or("-"),
+        smbios.bios.date.as_deref().unwrap_or("-"),
+    );
+    println!(
+        "SYSTEM: {} {} (SN {})",
+        smbios.system.manufacturer.as_deref().unwrap_or("-"),
+        smbios.system.product.as_deref().unwrap_or("-"),
+        smbios.system.serial.as_deref().unwrap_or("-"),
+    );
+    println!(
+        "BOARD:  {} {}",
+        smbios.board.manufacturer.as_deref().unwrap_or("-"),
+        smbios.board.product.as_deref().unwrap_or("-"),
+    );
+    println!(
+        "TABLE:  SMBIOS {}.{} entry=v{} full={}{}",
+        smbios.table_major,
+        smbios.table_minor,
+        smbios.entry_point_type,
+        smbios.full_parsed,
+        smbios
+            .note
+            .as_deref()
+            .map(|note| format!(" ({note})"))
+            .unwrap_or_default(),
+    );
+    if smbios.memory.is_empty() {
+        println!("MEMORY: (需要 root 才能读取 Type 17 内存条信息)");
+        return;
+    }
+    println!("MEMORY:");
+    for memory in &smbios.memory {
+        println!(
+            "  {:<20} {:<12} {:>9} {:<7} {:>5} MT/s {}",
+            memory.locator.as_deref().unwrap_or("-"),
+            memory.manufacturer.as_deref().unwrap_or("-"),
+            format_bytes(memory.size_bytes),
+            memory.type_name(),
+            memory.speed_mts,
+            if memory.installed { "" } else { "[empty slot]" },
+        );
+    }
+}
+
+/// 打印全部区块：SMBIOS、设备、传感器、网络接口、深度信息。
 pub fn print(model: &HardwareModel, filter: Option<DeviceClass>, limit: usize) {
+    println!("== SMBIOS ==");
+    print_smbios(model);
+    println!();
     println!("== DEVICES ==");
+
     print_devices(model, filter, limit);
     println!();
     println!("== SENSORS ==");

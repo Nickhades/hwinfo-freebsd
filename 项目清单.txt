@@ -315,6 +315,64 @@ hwinfo_error_t hwinfo_net_addresses_enumerate(hwinfo_net_address_t **out_items,
                                               hwinfo_error_detail_t *err);
 void hwinfo_net_addresses_free(hwinfo_net_address_t *items, size_t count);
 
+/* ================= SMBIOS：kenv 摘要 + /dev/mem 全表（M5） ================= */
+
+/* Linux/Windows 之外，SMBIOS 字符串统一裁剪到定长数组，Rust 无需管理 char* 生命周期。 */
+typedef struct {
+    char vendor[64];
+    char version[64];
+    char date[32];
+} hwinfo_smbios_bios_t;
+
+typedef struct {
+    char manufacturer[64];
+    char product[64];
+    char serial[64];
+} hwinfo_smbios_system_t;
+
+typedef struct {
+    char manufacturer[64];
+    char product[64];
+} hwinfo_smbios_board_t;
+
+/* 单根内存条（Type 17）；未安装的槽位 installed=0 且 size_bytes=0。 */
+typedef struct {
+    char     locator[32];
+    char     manufacturer[64];
+    char     serial[32];
+    uint64_t size_bytes;
+    uint32_t speed_mts;
+    uint16_t type;      /* SMBIOS Memory Type 原始值（0x1A=DDR4, 0x22=DDR5 …） */
+    uint8_t  installed;
+    uint8_t  _reserved[5];
+} hwinfo_smbios_memory_t;
+
+typedef struct {
+    hwinfo_smbios_bios_t   bios;
+    hwinfo_smbios_system_t system;
+    hwinfo_smbios_board_t  board;
+    uint8_t  table_major;      /* 表版本 major（如 3.4 → 3） */
+    uint8_t  table_minor;      /* 表版本 minor */
+    uint8_t  entry_point_type; /* 2 或 3；0 表示未定位到 entry */
+    uint8_t  full_parsed;      /* 1 = /dev/mem 全表解析成功；0 = 仅 kenv 摘要 */
+    uint32_t memory_count;
+    uint32_t full_error_code;  /* 全表解析失败时的 HWINFO_ERR_*；0 表示无错误 */
+} hwinfo_smbios_info_t;
+
+/*
+ * 读取 SMBIOS：
+ *   - 永远先读 kenv 摘要（smbios.system.maker 等，**非 root 可用**）；
+ *   - 若 /dev/mem 可读（root），再解析 v3/v2 entry point + 全表（含 Type 17 内存条）。
+ * 非 root 时返回 HWINFO_OK，full_parsed=0、full_error_code=HWINFO_ERR_PERM、
+ * memory 列表为空——调用方据此降级展示，不得视为失败。
+ * 成功时 *out_mems 由 C 分配，必须用 hwinfo_smbios_memory_free() 释放（无字符串指针）。
+ */
+hwinfo_error_t hwinfo_smbios_read(hwinfo_smbios_info_t *out,
+                                  hwinfo_smbios_memory_t **out_mems,
+                                  size_t *out_count,
+                                  hwinfo_error_detail_t *err);
+void hwinfo_smbios_memory_free(hwinfo_smbios_memory_t *items, size_t count);
+
 /* ============= PCI 深度：配置空间读取（需要 root，/dev/pci） ============= */
 
 /* 已解码的 BAR 描述。出于安全考虑不做「写全 1 探测大小」，size 由上层按需扩展。 */
@@ -425,7 +483,7 @@ hwinfo_error_t hwinfo_nvme_read_smart(const hwinfo_device_t *dev,
 | `nvme/` | passthrough、Identify、SMART | `common/`、`pci/`（仅节点匹配） | `passthrough.c`、`smart.c`、`node_match.c` |
 | `usb/` | libusb20 枚举与匹配 | `common/` | `enumerate.c`、`descriptor.c`、`match.c` |
 | `sensors/` | sysctl 递归扫描 | `common/` | `scan.c`、`temp.c`、`volt.c`、`fan.c` |
-| `smbios/` | 入口定位、各 Type 解析 | `common/`、`vendor/smbios-parser` | `entry.c`、`parse.c`、`type*.c` |
+| `smbios/` | kenv 摘要 + 入口/全表解析、各 Type 提取 | `common/`、`vendor/smbios-parser` | `entry.c`、`kenv.c`、`parse.c`、`type*.c` |
 | `net/` | 网络接口枚举与统计 | `common/` | `ifaddrs.c`、`addr.c`、`stats.c` |
 | `storage/` | GEOM 拓扑、CAM SMART | `common/` | `geom_topology.c`、`cam_smart.c` |
 
@@ -488,7 +546,7 @@ void hwinfo_device_free(hwinfo_device_t *dev) {
 | **NVMe**（`nvme/`） | `/dev/nvmeX` 的 `NVME_PASSTHROUGH_CMD` ioctl（唯一出口 `passthrough.c`） | Identify Controller + Namespace、Get Log Page LID=0x02；实测 FreeBSD 15.2 前端约定 **Identify Controller 用 cdw10=1**（CNS<<16 会被控制器拒绝）、**Get Log Page 用 nsid=0xFFFFFFFF + cdw10(cdw11)**；4KB 对齐缓冲；`node_match.c` 用节点名（nvmeN）匹配、不解析总线号；4096 字节结构不跨 FFI，C 侧解包为精简结构并回传**原始值**，°C 换算与 critical_warning 位解包在 Rust；需 root |
 | **传感器**（`sensors/`） | sysctl 树递归扫描（`CTL_SYSCTL_NEXT`，不 spawn 子进程） | 全树枚举后按名称筛候选；温度按 sysctl 格式 `IK` 解码（int Kelvin×10^prec → °C），风扇/电压按整数+名称识别；`describe.c` 取 OIDDESCR 作标签；输出扁平 `hwinfo_sensor_t` 数组，**不为每种传感器建函数** |
 | **USB**（`usb/`） | `libusb20` API，链接 `-lusb`（BSD-2-Clause） | `libusb20_be_alloc_default` / `libusb20_be_device_foreach` / `libusb20_dev_get_device_desc`；`match.c` 与 libdevinfo 节点 VID/PID 交叉匹配 |
-| **SMBIOS**（`smbios/`） | 源码集成 `smbios-parser`（Apache 2.0） | 独立库，不依赖 `libsmbios`；`entry.c` 通过 `hint.smbios.0.mem` 或传统地址扫描定位；保留版权声明；不链接 `dmidecode`（GPL）。本机实测为 v3 (64-bit) entry point，`entry.c` 需优先处理 v3 路径；非 root 走 kenv 摘要，全表走 `/dev/mem`。 |
+| **SMBIOS**（`smbios/`） | 源码集成 `smbios-parser`（Apache 2.0，vendored 于 `core-c/vendor/`） | **双路径**：非 root 读 kenv 摘要（`smbios.system.maker` 等）；root 读 `/dev/mem` 的 v3 `_SM3_` entry（优先 `hint.smbios.0.mem`）或旧地址扫描 `_SM_`（0xF0000–0xFFFFF，兼容 v2）；只提取 Type 0/1/2/17，4096+ 字节结构不跨 FFI，C 只回传扁平结构；vendor 独立编译、**不套 `-Werror`**、不进 `hwinfo_core.h`；含 1 处本地 UB 补丁（`read_uint32/64` 先移位后转类型）；不链接 `dmidecode`（GPL）。 |
 | **PCI 配置空间**（`pci/config_space.c`） | ioctl(`/dev/pci`)（包含 `<sys/pciio.h>`） | fd 必须 **O_RDWR**（实测 O_RDONLY 即使 root 也 EPERM）；BAR 按 header type 解码（type0=6、type1=2），不做写探测；PCIe Link Status 从 capability 链（ID=0x10）读取，带边界与回环保护；**绝对不链接 libpci (GPL)**；`class_table.c`/`class_lookup.c`（人类可读类名）留 GUI 阶段补齐 |
 | **网络**（`net/`） | `getifaddrs(3)` + `if_data` | 接口名/MAC/MTU/UP·RUNNING/IP 地址；收发统计取 AF_LINK 条目的 `if_data`（不按驱动硬编码 `dev.<drv>.0.stats.*`）；C 侧解析完 sockaddr，Rust 不接触底层结构 |
 | **存储**（`storage/`） | CAM ioctl + `libgeom` | SATA/SAS SMART、GEOM 拓扑 |
@@ -607,7 +665,7 @@ hwinfo-freebsd/
 │   │   ├── nvme/      (passthrough.c, identify_ctrl.c, identify_ns.c, smart.c, node_match.c)
 │   │   ├── usb/       (enumerate.c, descriptor.c, match.c)
 │   │   ├── sensors/   (scan.c, temp.c, volt.c, fan.c, describe.c)
-│   │   ├── smbios/    (entry.c, parse.c, type0_bios.c, type1_system.c, type2_board.c, type17_memory.c)
+│   │   ├── smbios/    (entry.c, kenv.c, parse.c, type0_bios.c, type1_system.c, type2_board.c, type17_memory.c)
 │   │   ├── net/       (ifaddrs.c, addr.c, stats.c)
 │   │   └── storage/   (geom_topology.c, cam_smart.c)
 │   ├── vendor/smbios-parser/          # 源码集成，保留 Apache 2.0 声明
@@ -618,11 +676,11 @@ hwinfo-freebsd/
 │   ├── lib.rs
 │   ├── error/         (mod.rs, display.rs)
 │   ├── tree/          (mod.rs, walk.rs, device.rs, owned.rs)
-│   ├── ffi/           (mod.rs, sensors.rs, net.rs, pci.rs, nvme.rs)
-│   ├── model/         (mod.rs, device.rs, cpu.rs, pci.rs, nvme.rs, usb.rs, sensor.rs, memory.rs, net.rs, depth.rs)
+│   ├── ffi/           (mod.rs, sensors.rs, net.rs, pci.rs, nvme.rs, smbios.rs)
+│   ├── model/         (mod.rs, device.rs, cpu.rs, pci.rs, nvme.rs, usb.rs, sensor.rs, memory.rs, net.rs, smbios.rs, depth.rs)
 │   ├── collector/     (mod.rs, pci.rs, nvme.rs, usb.rs, sensors.rs, net.rs, smbios.rs)
 │   └── util/          (str.rs)
-├── core-rs/tests/     (ffi_smoke.rs, classify.rs, m2_smoke.rs, m3_smoke.rs)
+├── core-rs/tests/     (ffi_smoke.rs, classify.rs, m2_smoke.rs, m3_smoke.rs, m5_smoke.rs)
 │
 ├── cli/src/           (main.rs, output/{mod,text,json}.rs, theme.rs)
 ├── cli/tests/         (degrade_nonroot.rs)
@@ -751,6 +809,7 @@ cargo build --release -p cli -p gui
 | **FFI 冒烟** | 最小 `DeviceTree::walk` 断言设备树非空 | `core-rs/tests/ffi_smoke.rs` |
 | **M2 冒烟** | 传感器非空且温度在 -60..200°C、含 lo0 与 127.0.0.1、至少一个接口有 MAC、JSON 含 devices/sensors/networks | `core-rs/tests/m2_smoke.rs` |
 | **M3 冒烟** | 非 root 时 PCI/NVMe 深度降级为 depth_note；root 时 PCI vendor/BAR 与 `pciconf -l -b` 对拍、NVMe 温度/磨损与 `nvmecontrol logpage -p 2` 对拍 | `core-rs/tests/m3_smoke.rs` |
+| **M5 冒烟** | kenv 摘要与模型逐字段一致；root 下全表解析成功、Type 17 至少一根已安装内存且总容量与 `kenv smbios.memory.enabled`（KB）一致；非 root 降级为摘要 + note | `core-rs/tests/m5_smoke.rs` |
 
 ---
 
@@ -761,7 +820,7 @@ cargo build --release -p cli -p gui
 | `libdevinfo` | BSD | ✅ 直接链接 |
 | `libusb`（FreeBSD base，源码即原 libusb20，链接 `-lusb`） | BSD-2-Clause | ✅ 直接链接 |
 | `libgeom` | BSD | ✅ 直接链接 |
-| `smbios-parser` | Apache 2.0 | ✅ 源码集成，保留版权声明 |
+| `smbios-parser` | Apache 2.0 | ✅ 已 vendored（保留版权声明；含 1 处本地 UB 补丁，见 `core-c/vendor/smbios-parser/README-INTEGRATION.md`），独立编译不参与 `-Werror` |
 | gtk4-rs | MIT | ✅ 直接链接 |
 | GTK4 运行时 | LGPL-2.1+ | ✅ 动态链接（无 BSD 等价物） |
 | ❌ `dmidecode` | GPL | 排除，不链接不嵌入 |

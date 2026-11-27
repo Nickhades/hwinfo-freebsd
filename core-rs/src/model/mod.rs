@@ -6,6 +6,7 @@ mod net;
 mod nvme;
 mod pci;
 mod sensor;
+mod smbios;
 
 pub use depth::Depth;
 pub use device::{DeviceClass, DeviceInfo};
@@ -13,6 +14,7 @@ pub use net::{IpFamily, NetworkAddress, NetworkInterface, NetworkStats};
 pub use nvme::{NvmeControllerInfo, NvmeCriticalWarning, NvmeDevice, NvmeSmart};
 pub use pci::{PciBar, PciInfo, PciLink};
 pub use sensor::{SensorKind, SensorReading};
+pub use smbios::{SmbiosBios, SmbiosBoard, SmbiosInfo, SmbiosMemory, SmbiosSystem};
 
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +23,9 @@ use serde::{Deserialize, Serialize};
 pub struct HardwareModel {
     /// 模型结构版本（与 FFI ABI 版本独立）。
     pub schema_version: u32,
+    /// SMBIOS 面板（主板 / BIOS / 系统 / 内存条）；CLI 中位于最前。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smbios: Option<SmbiosInfo>,
     pub devices: Vec<DeviceInfo>,
     pub sensors: Vec<SensorReading>,
     pub networks: Vec<NetworkInterface>,
@@ -30,12 +35,14 @@ impl HardwareModel {
     pub const SCHEMA_VERSION: u32 = 1;
 
     pub fn new(
+        smbios: Option<SmbiosInfo>,
         devices: Vec<DeviceInfo>,
         sensors: Vec<SensorReading>,
         networks: Vec<NetworkInterface>,
     ) -> Self {
         Self {
             schema_version: Self::SCHEMA_VERSION,
+            smbios,
             devices,
             sensors,
             networks,

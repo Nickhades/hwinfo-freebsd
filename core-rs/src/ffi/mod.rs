@@ -8,3 +8,4 @@ pub(crate) mod net;
 pub(crate) mod nvme;
 pub(crate) mod pci;
 pub(crate) mod sensors;
+pub(crate) mod smbios;

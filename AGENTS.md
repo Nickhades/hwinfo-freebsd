@@ -70,26 +70,28 @@ FreeBSD 15.2 原生硬件信息采集：C 核心碰硬件 → `hwinfo_core.h` �
 | 非 root 被拒 | `PCIOCREAD`(EPERM)、`/dev/nvme*`(0600 root:wheel)、`/dev/mem`(0640 root:kmem)、`/dev/xpt0`、libusb 枚举、CAM（以上均已经 root 侧验证可读） |
 | 链接名实测 | `-ldevinfo`、`-lgeom`、`-lusb` 可用；`-lusb20` **失败**；`-lpci` 不可用且 GPL |
 
-## 7. 当前进度（W1 + M2 + M3 已完成）
+## 7. 当前进度（W1 + M2 + M3 + M5 已完成；M4 延后到 GUI 阶段）
 
 ```text
 Cargo.toml                          # workspace: members = ["core-sys","core-rs","cli"]
 .cargo/config.toml                  # LIBCLANG_PATH=/usr/local/llvm19/lib
 .gitignore / LICENSE(BSD-2-Clause) / README.md
 core-c/include/hwinfo_core.h        # ABI v1 定稿（设备树 + 传感器/网络数组 API）
-core-c/include/internal/{hwinfo_common,hwinfo_tree,hwinfo_sensors,hwinfo_net}.h
+core-c/include/internal/{hwinfo_common,hwinfo_tree,hwinfo_sensors,hwinfo_net,hwinfo_pci,hwinfo_nvme,hwinfo_smbios}.h
 core-c/src/common/{abi,error,str}.c
 core-c/src/tree/{walk,device,classify,classify_pci,classify_cpu,classify_usb}.c
 core-c/src/sensors/{scan,temp,fan,volt,describe}.c
 core-c/src/net/{ifaddrs,addr,stats}.c
 core-c/src/pci/{config_space,dispatch}.c        # class_table/class_lookup 待 GUI 阶段
 core-c/src/nvme/{passthrough,identify_ctrl,identify_ns,smart,node_match}.c
+core-c/src/smbios/{entry,kenv,parse,type0_bios,type1_system,type2_board,type17_memory}.c
+core-c/vendor/smbios-parser/                    # Apache-2.0，独立编译不套 -Werror
 core-sys/{Cargo.toml,build.rs,src/lib.rs}       # cc + bindgen
-core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme}.rs,
+core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme,smbios}.rs,
              tree/{mod,device,owned,walk}.rs,
-             model/{mod,depth,device,sensor,net,pci,nvme}.rs,
-             collector/{mod,sensors,net}.rs}
-core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke}.rs
+             model/{mod,depth,device,sensor,net,pci,nvme,smbios}.rs,
+             collector/{mod,sensors,net,smbios}.rs}
+core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke}.rs
 cli/src/{main.rs, output/{mod,text}.rs}
 # build.rs 实测 link 行：-l static=hwinfo_core -l devinfo -l geom -l usb
 ```
@@ -150,6 +152,28 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   `cargo test -p core-rs --test m3_smoke --no-run` 后 `sudo <target>/m3_smoke-*`。
 - 全仓测试 **17 项全绿**（非 root），root 侧 m3_smoke 3/3；fmt/clippy 通过。
 
+### M5（SMBIOS，已完成；M4 USB 延后）
+
+- **vendor 隔离**：`smbios-parser`（Apache-2.0）vendored 到 `core-c/vendor/smbios-parser/`，
+  只被 `core-c/src/smbios/` 使用；build.rs 的 vendor 块独立编译、**不套 `-Werror`**；
+  `hwinfo_core.h` 不出现 vendor 类型。另修了 vendor 的 4 处 `read_uint32/64` 先移位后转类型 UB
+  （x86 上 64 位字段会读错），补丁记录在 vendor 的 `README-INTEGRATION.md`。
+- **双路径**：非 root 读 kenv 摘要（`smbios.system/bios/planar.*`，实测 8 个字段）；
+  root 读 `/dev/mem`：优先 `hint.smbios.0.mem` 指向的 v3 `_SM3_` entry（本机 0x5166f000，
+  checksum 校验 → table 0x5166d000 / 2394B），老机器回退 0xF0000–0xFFFFF 扫描 `_SM_`/`_SM3_`。
+- **只提取 Type 0/1/2/17**：C 侧解包为定长字符数组扁平结构（Rust 无需管 char* 生命周期）；
+  Type 17 处理 Size/ExtendedSize（KB/MB/GB）、Speed、MemoryType、未安装槽位 installed=0。
+- **实测**（root）：`table=3.4 entry=v3 slots=2 installed=1 total=17179869184B`；
+  已装：`DIMM 0 / Samsung / 16.0 GiB / DDR5 / 5600 MT/s`；空槽位 size=0（本机 DMI 两槽 locator
+  都叫 "DIMM 0"，已用独立 Python 结构扫描交叉确认，是固件数据如此，不是解析错误）。
+  kenv 与全表在 BIOS vendor/date、系统 manufacturer/product/serial、主板 maker/product 上逐字段一致。
+- **降级**：非 root 返回 `HWINFO_OK + full_parsed=0 + full_error_code=PERM`，Rust 侧 `note` 提示
+  “SMBIOS 全表解析需要 root”；CLI 把 SMBIOS 面板放在最前（BIOS/SYSTEM/BOARD/TABLE/MEMORY）。
+- **测试**：`m5_smoke` 3 项（kenv 逐字段一致；root 下内存条容量/频率 + 总量与 kenv 一致；
+  非 root 降级）。全仓 **20 项全绿**（非 root），root 侧 m5_smoke 3/3；fmt/clippy 通过。
+- **本机坑**：`/dev/mem` 属 `root:kmem`（0640），非 root 直接 EACCES；v3 entry 地址来自
+  `hint.smbios.0.mem`，不要自己猜。
+
 ### root 验收实测（2026-11-27，`sudo -n`）
 
 - **NVMe**：`nvmecontrol identify nvme0` OK（SAMSUNG MZVLB512HBJQ-000L2 / FW 3L1QEXF7 / NVMe 1.3.0）；
@@ -172,6 +196,6 @@ C1 `-lusb20`→`-lusb`；C2 删 libpci 改 `/dev/pci` ioctl；C3 GTK4 LGPL-2.1+ 
 1. **C4**：vendored `smbios-parser`（brunexgeek/smbios-parser，Apache-2.0）需验证支持 **SMBIOS 3.x 64-bit entry point**；非 root 走 kenv 摘要、全表走 `/dev/mem`(root)。
 2. ~~C10 root 验收~~ **已解除**（免密 sudo），验收数据见 §7；M3+ 可直接用 `sudo -n` 跑。
 3. ~~git init + LICENSE~~ **已完成**：main 分支首个提交；LICENSE = BSD-2-Clause；workspace 根沿用当前目录（SSOT 的 `hwinfo-freebsd/` 视为图示名）。
-4. **M3 已完成**（PCI 配置空间 + NVMe SMART，测试累计 17 项全绿，见 §7）。下一步按 SSOT 里程碑：
-   **M4 USB（libusb20/-lusb）+ CAM SMART** → **M5 SMBIOS（kenv 摘要 + `/dev/mem` 全表 + v3 entry）**
-   → **M6 GUI（GTK4 双主题）**；另外 `pci/class_table.c`/`class_lookup.c`（人类可读类名）留 GUI 阶段补齐。
+4. **M5 已完成**（SMBIOS，测试累计 20 项全绿，见 §7）。按用户决策 **M4 USB 延后**到 GUI 阶段
+   （与热插拔刷新一起做）；下一步 **M6 GUI（GTK4 双主题）**，顺带补
+   `pci/class_table.c`/`class_lookup.c`（人类可读类名）与 M4 的 USB+CAM。
