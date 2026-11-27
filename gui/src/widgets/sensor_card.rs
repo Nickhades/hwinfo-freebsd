@@ -65,24 +65,30 @@ impl SensorCard {
 /// 主题取色：优先 CSS 变量，失败时用固定兜底色。
 /// GTK 4.10 起 `style_context`/`lookup_color` 标记 deprecated，但仍是取
 /// `@define-color` 变量最直接的方式（主题切换后下次重绘即生效）。
-#[allow(deprecated)]
-fn theme_color(area: &gtk::DrawingArea, name: &str, fallback: Rgba) -> Rgba {
-    area.style_context()
-        .lookup_color(name)
-        .map(|color| {
-            (
-                f64::from(color.red()),
-                f64::from(color.green()),
-                f64::from(color.blue()),
-                f64::from(color.alpha()),
-            )
-        })
-        .unwrap_or(fallback)
+/// 主题感知颜色（DrawingArea 上 `lookup_color` 不可靠，直接读 GTK 设置）。
+fn is_dark() -> bool {
+    gtk::Settings::default()
+        .map(|settings| settings.is_gtk_application_prefer_dark_theme())
+        .unwrap_or(false)
 }
+
+fn theme_color(_area: &gtk::DrawingArea, name: &str, fallback: Rgba) -> Rgba {
+    match (name, is_dark()) {
+        ("accent", true) => (0.388, 0.702, 0.929, 1.0),
+        ("accent", false) => (0.169, 0.424, 0.690, 1.0),
+        ("fg-primary", true) => (0.902, 0.910, 0.922, 1.0),
+        ("fg-primary", false) => (0.102, 0.125, 0.173, 1.0),
+        ("fg-dim", true) => (0.604, 0.639, 0.678, 1.0),
+        ("fg-dim", false) => (0.290, 0.333, 0.408, 1.0),
+        _ => fallback,
+    }
+}
+
 fn set_font(cr: &Context, size: f64, weight: FontWeight) {
     cr.select_font_face("Sans", FontSlant::Normal, weight);
     cr.set_font_size(size);
 }
+
 /// 按阈值选填充色：<70 accent、70–85 橙、>85 红。
 fn fill_color(accent: Rgba, value: f64) -> Rgba {
     match value {
@@ -112,6 +118,7 @@ fn centered_text(
     cr.set_source_rgba(red, green, blue, alpha);
     let _ = cr.show_text(text);
 }
+
 /// 超宽时按字符截断并追加省略号，保证短名不溢出卡片。
 fn fit_text(cr: &Context, text: &str, max_width: f64, size: f64) -> String {
     set_font(cr, size, FontWeight::Normal);
@@ -131,6 +138,7 @@ fn fit_text(cr: &Context, text: &str, max_width: f64, size: f64) -> String {
     }
     fitted
 }
+
 fn draw(area: &gtk::DrawingArea, cr: &Context, width: i32, height: i32, value: f64, display: &str) {
     let width = f64::from(width);
     let height = f64::from(height);

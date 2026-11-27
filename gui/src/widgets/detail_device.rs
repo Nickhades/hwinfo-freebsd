@@ -55,10 +55,12 @@ fn render_pci(container: &gtk::Box, pci: &core_rs::model::PciInfo) {
         &format!("{}:{}.{}", pci.bus, pci.slot, pci.func),
     ));
     if let Some(link) = pci.link {
-        container.append(&line(
+        let row = line(
             "PCIe 链路",
             &format!("{} · x{}", link.generation(), link.width),
-        ));
+        );
+        row.set_tooltip_text(Some(&pcie_bandwidth_hint(link.generation(), link.width)));
+        container.append(&row);
     }
     for (bar_index, bar) in pci.bars.iter().enumerate() {
         let kind = if bar.is_io {
@@ -142,4 +144,28 @@ fn render_nvme(container: &gtk::Box, nvme: &core_rs::model::NvmeDevice) {
             nvme.smart.power_on_hours, nvme.smart.unsafe_shutdowns
         ),
     ));
+}
+
+/// PCIe 链路 Tooltip：按代际/通道估算理论单向带宽。
+fn pcie_bandwidth_hint(generation: &str, width: u8) -> String {
+    let gen_num = generation
+        .trim_start_matches("Gen")
+        .parse::<u8>()
+        .unwrap_or(0);
+    let gt = match gen_num {
+        1 => 2.5,
+        2 => 5.0,
+        3 => 8.0,
+        4 => 16.0,
+        5 => 32.0,
+        _ => 0.0,
+    };
+    if gt == 0.0 || width == 0 {
+        return format!("PCIe {generation} x{width}（未知速率）");
+    }
+    let efficiency = if gen_num <= 2 { 0.8 } else { 128.0 / 130.0 };
+    let bandwidth = gt * f64::from(width) * efficiency / 8.0;
+    format!(
+        "PCIe {generation} x{width}：{gt} GT/s/通道，理论单向约 {bandwidth:.2} GB/s（含编码开销）"
+    )
 }

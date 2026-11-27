@@ -1,36 +1,23 @@
-//! 左侧设备列表：GTK4 `ColumnView`（虚拟化，300+ 节点不卡顿）+ 行数据构建。
+//! 设备列表：虚拟化 `ColumnView` + 内部设备过滤 + 行数据委托。
 //!
-//! 行顺序：设备树 → USB 设备 → 存储磁盘；`RowKind` 决定右侧详情用哪个 widget。
+//! 行顺序：设备树 → USB 设备 → 存储磁盘；默认隐藏 `unknown` 内部节点，
+//! 可用“显示内部设备”开关恢复。列/行构造在 `device_rows`。
+
+use std::cell::Cell;
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
 
-use core_rs::model::HardwareModel;
+use core_rs::model::{DeviceClass, HardwareModel};
 
-use crate::widgets::detail_common::format_bytes;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RowKind {
-    Device,
-    Usb,
-    Storage,
-}
-
-/// ColumnView 中一行对应的数据（BoxedAnyObject 包装，无需 GObject 子类）。
-#[derive(Debug, Clone)]
-pub struct RowData {
-    pub kind: RowKind,
-    pub index: usize,
-    pub name: String,
-    pub class: String,
-    pub subtitle: String,
-}
+pub use super::device_rows::{RowData, RowKind};
 
 pub struct RowsView {
     pub store: gio::ListStore,
     pub selection: gtk::SingleSelection,
     pub view: gtk::ColumnView,
+    show_all: Cell<bool>,
 }
 
 impl RowsView {
@@ -43,82 +30,45 @@ impl RowsView {
         view.set_show_row_separators(true);
         view.set_show_column_separators(false);
         view.add_css_class("panel");
-        view.append_column(&make_column("设备", |row| row.name.clone()));
-        view.append_column(&make_column("类型", |row| row.class.clone()));
-        view.append_column(&make_column("详情", |row| row.subtitle.clone()));
+        for column in super::device_rows::columns() {
+            view.append_column(&column);
+        }
         Self {
             store,
             selection,
             view,
+            show_all: Cell::new(false),
         }
     }
 
     pub fn populate(&self, model: &HardwareModel) {
         self.store.remove_all();
-        self.populate_devices(model);
-        self.populate_usb(model);
-        self.populate_storage(model);
-    }
-
-    fn populate_devices(&self, model: &HardwareModel) {
         for (index, device) in model.devices.iter().enumerate() {
-            let row = RowData {
-                kind: RowKind::Device,
-                index,
-                name: device
-                    .name
-                    .clone()
-                    .unwrap_or_else(|| "(未命名设备)".to_owned()),
-                class: device.class.as_str().to_owned(),
-                subtitle: device
-                    .desc
-                    .clone()
-                    .or_else(|| device.location.clone())
-                    .or_else(|| device.driver.clone())
-                    .unwrap_or_else(|| "-".to_owned()),
-            };
-            self.store.append(&glib::BoxedAnyObject::new(row));
+            if !self.show_all.get() && device.class == DeviceClass::Unknown {
+                continue;
+            }
+            self.store
+                .append(&glib::BoxedAnyObject::new(super::device_rows::device_row(
+                    index, device,
+                )));
         }
-    }
-
-    fn populate_usb(&self, model: &HardwareModel) {
         for (index, usb) in model.usb_devices.iter().enumerate() {
-            let row = RowData {
-                kind: RowKind::Usb,
-                index,
-                name: usb.display_name(),
-                class: "usb".to_owned(),
-                subtitle: format!(
-                    "{} · {} · {}",
-                    usb.vendor_product(),
-                    usb.speed_name(),
-                    usb.bus
-                ),
-            };
-            self.store.append(&glib::BoxedAnyObject::new(row));
+            self.store
+                .append(&glib::BoxedAnyObject::new(super::device_rows::usb_row(
+                    index, usb,
+                )));
+        }
+        for (index, disk) in model.storage.iter().enumerate() {
+            self.store
+                .append(&glib::BoxedAnyObject::new(super::device_rows::storage_row(
+                    index, disk,
+                )));
         }
     }
 
-    /// 存储磁盘行：容量 · 驱动 · 分区数（例 `476.9 GiB · nda · 3 分区`）。
-    fn populate_storage(&self, model: &HardwareModel) {
-        for (index, disk) in model.storage.iter().enumerate() {
-            let size = disk
-                .size_bytes
-                .map(format_bytes)
-                .unwrap_or_else(|| "-".to_owned());
-            let row = RowData {
-                kind: RowKind::Storage,
-                index,
-                name: disk.name.clone(),
-                class: "storage".to_owned(),
-                subtitle: format!(
-                    "{size} · {} · {} 分区",
-                    disk.driver.as_deref().unwrap_or("-"),
-                    disk.partitions.len()
-                ),
-            };
-            self.store.append(&glib::BoxedAnyObject::new(row));
-        }
+    /// 显示/隐藏 unknown 内部设备（恢复时由调用方重新 populate）。
+    pub fn set_show_all(&self, show_all: bool) {
+        self.show_all.set(show_all);
     }
 
     pub fn selected_row(&self) -> Option<RowData> {
@@ -127,46 +77,4 @@ impl RowsView {
         let row: RowData = (*boxed.borrow::<RowData>()).clone();
         Some(row)
     }
-
-    pub fn clear_selection(&self) {
-        self.selection.set_selected(gtk::INVALID_LIST_POSITION);
-    }
-}
-
-fn make_column(title: &str, get: fn(&RowData) -> String) -> gtk::ColumnViewColumn {
-    let factory = gtk::SignalListItemFactory::new();
-    factory.connect_setup(|_, item| {
-        let label = gtk::Label::new(None);
-        label.set_xalign(0.0);
-        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        label.set_margin_start(8);
-        label.set_margin_end(8);
-        if let Some(list_item) = item.downcast_ref::<gtk::ListItem>() {
-            list_item.set_child(Some(&label));
-        }
-    });
-    factory.connect_bind(move |_, item| {
-        let Some(list_item) = item.downcast_ref::<gtk::ListItem>() else {
-            return;
-        };
-        let Some(object) = list_item.item() else {
-            return;
-        };
-        let Some(boxed) = object.downcast_ref::<glib::BoxedAnyObject>() else {
-            return;
-        };
-        let row = boxed.borrow::<RowData>();
-        if let Some(label) = list_item
-            .child()
-            .and_then(|child| child.downcast::<gtk::Label>().ok())
-        {
-            label.set_text(&get(&row));
-        }
-    });
-    gtk::ColumnViewColumn::builder()
-        .title(title)
-        .factory(&factory)
-        .expand(true)
-        .resizable(true)
-        .build()
 }

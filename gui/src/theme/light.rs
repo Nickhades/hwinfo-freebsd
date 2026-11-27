@@ -14,6 +14,9 @@ pub fn css() -> String {
         "@define-color border #e2e8f0;",
         "@define-color warn-bg #fff3cd;",
         "@define-color warn-fg #8a6d3b;",
+        "@define-color good #2f855a;",
+        "@define-color warn #b7791f;",
+        "@define-color bad #c53030;",
         "@define-color badge-bg #ebf4ff;",
         "@define-color badge-fg #2b6cb0;",
     ] {

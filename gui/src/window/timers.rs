@@ -1,4 +1,4 @@
-//! 后台定时任务：传感器读数 2s 刷新 + 设备树 5s 热插拔检测。
+//! 后台定时任务：传感器读数 1s 刷新（Sparkline/仪表盘）+ 设备树 5s 热插拔检测。
 
 use std::rc::Rc;
 
@@ -13,9 +13,9 @@ use super::AppState;
 /// 启动传感器实时刷新（只重采 sysctl 读数，不重采设备树）。
 pub fn start_sensor_refresh(state: &Rc<AppState>) {
     let state = state.clone();
-    gtk::glib::timeout_add_seconds_local(2, move || {
+    gtk::glib::timeout_add_seconds_local(1, move || {
         if let Ok(sensors) = collector::sensors::collect() {
-            state.update_sensor_cards(&sensors);
+            state.update_live_sensors(&sensors);
         }
         gtk::glib::ControlFlow::Continue
     });

@@ -717,6 +717,15 @@ impl OwnedDevice {
   “不支持或需要权限（root）”（`.muted`，不弹错窗），以及 GEOM 分区/标签列表（如
   `nda0p1 · 260.0 MiB · gpt/efiboot0 · PART`）。文件已按红线拆分：window/ ≤201 行、widgets/ ≤193 行。
 
+- **v2.0 仪表盘**：`gtk::Stack` + `StackSwitcher` 四页（概览/传感器/设备/存储）；
+  概览为大数值指标卡（阈值 `good/warn/bad` 语义色）；传感器页每行 60s Sparkline
+  （DrawingArea + cairo，1s 采样，不重采设备树）；存储页 SMART 进度条/分区；
+  设备页虚拟化列表 + 分类 emoji 徽标 + 默认隐藏 unknown 内部节点 + 行右键
+  “复制名称/JSON” + PCIe Link Tooltip（代际/通道/理论带宽）。
+  文件：`window/{tabs,device_rows,row_context,state,header,timers,status_bar}.rs`、
+  `widgets/{sparkline,metric_card,overview_page,sensor_page,storage_page,sensor_card}.rs`；
+  全部 .rs ≤250 行。`HWINFO_TAB=overview|sensors|devices|storage` 可指定初始页。
+
 ---
 
 ## 七、完整目录结构
@@ -769,11 +778,13 @@ hwinfo-freebsd/
 ├── cli/tests/         (degrade_nonroot.rs)
 ├── gui/src/
 │   ├── main.rs, app.rs
-│   ├── window/        (mod.rs, detail_panel.rs, device_list.rs, status_bar.rs, state.rs, header.rs, timers.rs)
+│   ├── window/        (mod.rs, detail_panel.rs, device_list.rs, device_rows.rs, row_context.rs,
+│   │                  tabs.rs, status_bar.rs, state.rs, header.rs, timers.rs)
 │   ├── theme/         (mod.rs, light.rs, dark.rs)
 │   ├── icon/          (mod.rs)
-│   └── widgets/       (mod.rs, smart_bar.rs, sensor_card.rs, detail_common.rs,
-                        detail_device.rs, detail_overview.rs, detail_usb.rs, detail_storage.rs)   # pci_badge 待补
+│   └── widgets/       (mod.rs, smart_bar.rs, sensor_card.rs, sparkline.rs, metric_card.rs,
+                        overview_page.rs, sensor_page.rs, storage_page.rs, detail_common.rs,
+                        detail_device.rs, detail_overview.rs, detail_usb.rs, detail_storage.rs)
 │
 ├── assets/icon/       (icon.svg)
 ├── assets/palette.csv

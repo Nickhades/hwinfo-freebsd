@@ -8,14 +8,16 @@
 SMBIOS、GEOM 存储拓扑/分区，输出结构化硬件属性矩阵。**C 核心碰硬件 + Rust 安全封装**，
 CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 
-![GUI 浅色](docs/screenshots/gui-light.png)
-![GUI 暗色](docs/screenshots/gui-dark.png)
+![GUI 概览（浅色）](docs/screenshots/gui-light.png)
+![GUI 传感器（Sparkline）](docs/screenshots/gui-sensors.png)
+![GUI 设备拓扑](docs/screenshots/gui-devices.png)
+![GUI 存储健康](docs/screenshots/gui-storage.png)
 
 ## 特性
 
 - **设备树**：libdevinfo 全树（本机约 340 设备）+ PCI/USB/CPU 分类；PCI Class Code 映射为
   人类可读名称（Host bridge / VGA compatible controller / NVM Express controller …）。
-- **传感器**：`sysctl` 全树枚举（cpu/amdtemp/acpi_thermal），GUI 半环温度仪表 2s 实时刷新。
+- **传感器**：`sysctl` 全树枚举（cpu/amdtemp/acpi_thermal），GUI 1s 刷新 + 最近 60s Sparkline。
 - **网络**：`getifaddrs` 接口、地址、MAC、MTU、统计。
 - **NVMe**：Identify Controller/Namespace + SMART 健康页（root）。
 - **SMBIOS**：非 root 读 kenv 摘要；root 读 `/dev/mem` 全表（Type 0/1/2/17，DDR5 容量/频率）。
@@ -23,8 +25,9 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **存储**：`kern.disks` 发现磁盘 + GEOM provider 拓扑（磁盘/分区/标签）+ ATA/SAT SMART（root）。
 - **降级可视化**：`depth`/`depth_note` 全链路；非 root 状态栏显示“受限模式（缺失 N 项）”，
   详情顶部黄色告警、点击状态栏 Popover 提示如何用 `sudo` 获取完整深度信息。
-- **GUI**：`ColumnView` 虚拟化 340+ 设备、点击设备才后台激活深度采集、浅/暗 CSS 变量主题、
-  SVG 图标、刷新按钮、5s 热插拔侦测自动重采。
+- **GUI（v2 仪表盘）**：顶部 Tab（概览 / 传感器 / 设备 / 存储）+ 状态色大数值卡；
+  传感器页每行带 60s 实时 Sparkline；存储页 SMART 进度条/分区健康；设备页虚拟化列表 +
+  分类 emoji 徽标、默认隐藏 unknown 内部节点、右键“复制名称/复制 JSON”；浅/暗双主题。
 - **合规**：不链接任何 GPL 组件（libdevinfo/libgeom/libcam/libusb20/GTK4 均为 BSD/LGPL 允许范围）；
   FFI 契约 ABI v1 只尾部追加。
 
@@ -53,8 +56,9 @@ HWINFO_THEME=dark ./target/release/hwinfo-gui # 暗色启动
 sudo ./target/release/hwinfo-gui              # “全量模式”（需 X 权限，建议 XAUTHORITY 加持）
 ```
 
-GUI 交互：左侧设备/存储/USB 列表，点击 PCI 设备后按需加载深度信息；右侧“系统”总览含 SMBIOS、
-温度仪表卡、网络与统计；状态栏显示全量/受限模式，点击查看 `sudo` 提示；刷新按钮与 5s 热插拔侦测。
+GUI 交互：顶部 Tab 切换概览/传感器/设备/存储；设备页点击 PCI 设备才按需加载深度信息；
+传感器页 1s 刷新并绘制 60s Sparkline；设备页支持右键复制名称/JSON、过滤内部节点；
+状态栏显示全量/受限模式，点击查看 `sudo` 提示；刷新按钮与 5s 热插拔侦测。
 
 ## 打包与 CI
 

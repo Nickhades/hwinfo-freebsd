@@ -8,6 +8,16 @@ pub fn read_smart(name: &str) -> Result<StorageSmart, Error> {
     crate::ffi::storage::read_smart(name)
 }
 
+fn smart_note(err: &Error) -> String {
+    if err.is_perm() {
+        "SMART 需要 root 权限（sudo 运行可见）".to_owned()
+    } else if err.is_unsupported() {
+        "SMART 不受支持（NVMe/控制器未启用或需 SAT 桥接）".to_owned()
+    } else {
+        err.to_string()
+    }
+}
+
 fn driver_for(name: &str) -> Option<&'static str> {
     ["ada", "nda", "cd", "da"]
         .into_iter()
@@ -54,7 +64,7 @@ pub fn collect() -> Vec<StorageDevice> {
         let (smart, smart_note) = match driver {
             Some("ada") | Some("da") => match read_smart(&name) {
                 Ok(smart) => (Some(smart), None),
-                Err(err) => (None, Some(err.to_string())),
+                Err(err) => (None, Some(smart_note(&err))),
             },
             Some("nda") => (
                 None,

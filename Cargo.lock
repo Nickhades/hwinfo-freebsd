@@ -624,6 +624,7 @@ dependencies = [
  "async-channel",
  "core-rs",
  "gtk4",
+ "serde_json",
 ]
 
 [[package]]

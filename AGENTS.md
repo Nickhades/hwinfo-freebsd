@@ -99,9 +99,12 @@ core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme,smbios,
              collector/{mod,sensors,net,smbios,usb,storage}.rs}
 core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke,m7_smoke}.rs
 cli/src/{main.rs, output/{mod,text}.rs}
-gui/src/{main,app}.rs, window/{mod,detail_panel,device_list,status_bar,state,header,timers}.rs,
+gui/src/{main,app}.rs,
+             window/{mod,tabs,detail_panel,device_list,device_rows,row_context,
+                     status_bar,state,header,timers}.rs,
              theme/{mod,light,dark}.rs, icon/mod.rs,
-             widgets/{mod,smart_bar,sensor_card,detail_common,detail_device,
+             widgets/{mod,smart_bar,sensor_card,sparkline,metric_card,overview_page,
+                      sensor_page,storage_page,detail_common,detail_device,
                       detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
 docs/screenshots/{gui-light,gui-dark}.png
@@ -257,6 +260,28 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   非 root 全仓 25 项全绿；fmt/clippy（全 workspace 含 gui）通过；C 侧 cam_smart/enumerate 已跑 ASan/UBSan。
 
 
+
+### v2.0 GUI 仪表盘（本地已完成；未推送，避免 CI/通知风暴）
+
+- **Tab 架构**：`gtk::Stack` + `StackSwitcher`（概览 / 传感器 / 设备 / 存储）；
+  `HWINFO_TAB=overview|sensors|devices|storage` 可直接指定初始页，便于截图/调试。
+- **概览页**：6 张大数值卡（CPU 温度/NVMe 寿命/内存/网络/设备/PCI+USB），
+  温度与 SMART 按 `<60/60–80/≥80`、`≤5/≤20/>20` 阈值上 `good/warn/bad` 色；
+  非 root 内存显示“— 需 root”，不伪造数据。
+- **传感器页**：`Sparkline`（DrawingArea+cairo，60 样本环形缓冲，1s 推入）+
+  数值按温度阈值着色；1s 轻量 `collector::sensors::collect()`，不重采设备树。
+- **存储页**：磁盘卡片（容量/驱动/分区/标签）+ NVMe SMART 进度条（磨损阈值色）；
+  ATA SMART 无权限时显示友好灰字（非原始错误码）。
+- **设备页**：虚拟化 ColumnView + 分类 emoji 徽标（🧠/🖥/🌐/💾/🔌）；默认隐藏
+  `unknown` 内部节点（可开关“显示内部设备”）；行级右键菜单“复制设备名称/复制该设备 JSON”
+  （JSON 在 populate 时预计算进 RowData，回调不借模型）；PCIe Link Tooltip 给出代际/
+  通道数/理论带宽。
+- **文件拆分**：`window/` 新增 `tabs/device_rows/row_context`，`widgets/` 新增
+  `sparkline/metric_card/overview_page/sensor_page/storage_page`；全部 ≤250 行
+  （device_rows 230、overview_page 213、window/mod 213，widgets ≤201）。
+- **验证**：`cargo fmt/clippy -D warnings` 全 workspace 通过；25 项非 root 测试全绿；
+  截图见 `docs/screenshots/gui-{light,dark,sensors,devices,storage}.png`。
+  未推送 GitHub（避免再次触发 Actions 通知）；用户确认后再 `git push`。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 

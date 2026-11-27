@@ -78,9 +78,32 @@ columnview row:selected, listview row:selected { background-color: alpha(@accent
 .field-name { color: @fg-dim; font-size: 12px; }
 .field-value { font-size: 13px; }
 .section-title { font-weight: bold; margin-top: 10px; color: @accent; }
-.warn-banner { background-color: @warn-bg; color: @warn-fg; padding: 6px 8px; border-radius: 4px; }
+.warn-banner { background-image: none; background-color: @warn-bg; color: @warn-fg; padding: 6px 8px; border-radius: 4px; }
 .status-bar { background-color: @bg-panel; color: @fg-dim; padding: 4px 10px; font-size: 12px; }
 .badge { background-color: @badge-bg; color: @badge-fg; border-radius: 3px; padding: 1px 6px; font-size: 11px; }
 progressbar trough { background-color: @border; border-radius: 4px; }
 progressbar progress { background-color: @accent; border-radius: 4px; }
+
+/* 仪表盘 / 传感器页 / 状态色（v2） */
+.dashboard { padding: 18px; }
+.card { background-color: @bg-panel; border: 1px solid @border; border-radius: 10px; padding: 12px; }
+.metric-card { min-height: 76px; }
+.metric-title { color: @fg-dim; font-size: 12px; }
+.metric-value { font-size: 26px; font-weight: bold; }
+.metric-unit { color: @fg-dim; font-size: 12px; }
+.good { color: @good; }
+.warn { color: @warn; }
+.bad { color: @bad; }
+.device-badge { font-size: 14px; }
+.sensor-row { padding: 6px 4px; border-bottom: 1px solid @border; }
+.sensor-name { color: @fg-dim; font-size: 12px; }
+.sensor-value { font-size: 15px; font-weight: bold; }
+.storage-title { font-size: 15px; }
+.sparkline { background-color: transparent; color: @accent; }
+.partition-row { color: @fg-dim; font-size: 12px; }
+progressbar.bar-good progress { background-color: @good; }
+progressbar.bar-warn progress { background-color: @warn; }
+progressbar.bar-bad progress { background-color: @bad; }
+stackswitcher { background: transparent; }
+stackswitcher > button { padding: 4px 14px; }
 "#;

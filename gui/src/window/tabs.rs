@@ -1,0 +1,109 @@
+//! Tab 页面装配：概览 / 传感器 / 设备 / 存储。
+//!
+//! 只负责构建静态容器与 Stack 切换，不处理数据；`window::state` 在模型到达后
+//! 往各页容器里填内容。
+
+use gtk::prelude::*;
+use gtk4 as gtk;
+
+use super::device_list::RowsView;
+
+pub struct Tabs {
+    pub stack: gtk::Stack,
+    pub switcher: gtk::StackSwitcher,
+    pub overview: gtk::Box,
+    pub sensors: gtk::Box,
+    pub storage: gtk::Box,
+    pub rows: RowsView,
+    pub detail: gtk::Box,
+    pub show_all: gtk::Switch,
+}
+
+pub fn build() -> Tabs {
+    let stack = gtk::Stack::builder()
+        .transition_type(gtk::StackTransitionType::Crossfade)
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+    let switcher = gtk::StackSwitcher::builder()
+        .stack(&stack)
+        .halign(gtk::Align::Center)
+        .build();
+    switcher.add_css_class("tab-switcher");
+
+    let overview = page_box();
+    let sensors = page_box();
+    let storage = page_box();
+    stack.add_titled(&scroll(&overview), Some("overview"), "概览");
+    stack.add_titled(&scroll(&sensors), Some("sensors"), "传感器");
+
+    let rows = RowsView::new();
+    let list_scroll = gtk::ScrolledWindow::builder()
+        .child(&rows.view)
+        .width_request(500)
+        .vexpand(true)
+        .build();
+    let detail = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    detail.add_css_class("detail-panel");
+    let detail_scroll = gtk::ScrolledWindow::builder()
+        .child(&detail)
+        .hexpand(true)
+        .vexpand(true)
+        .build();
+    let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
+    paned.set_start_child(Some(&list_scroll));
+    paned.set_end_child(Some(&detail_scroll));
+    paned.set_position(500);
+    paned.set_vexpand(true);
+
+    let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    toolbar.add_css_class("tab-toolbar");
+    let label = gtk::Label::new(Some("设备拓扑（PCI / USB / CPU）"));
+    label.set_xalign(0.0);
+    label.add_css_class("section-title");
+    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    let show_label = gtk::Label::new(Some("显示内部设备"));
+    show_label.add_css_class("subtitle");
+    let show_all = gtk::Switch::new();
+    show_all.set_valign(gtk::Align::Center);
+    show_all.set_tooltip_text(Some("显示 unknown 类内部节点（nexus/ram/acpi…）"));
+    toolbar.append(&label);
+    toolbar.append(&spacer);
+    toolbar.append(&show_label);
+    toolbar.append(&show_all);
+
+    let devices = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    devices.append(&toolbar);
+    devices.append(&paned);
+    stack.add_titled(&devices, Some("devices"), "设备");
+    stack.add_titled(&scroll(&storage), Some("storage"), "存储");
+
+    stack.set_visible_child_name("overview");
+
+    Tabs {
+        stack,
+        switcher,
+        overview,
+        sensors,
+        storage,
+        rows,
+        detail,
+        show_all,
+    }
+}
+
+fn page_box() -> gtk::Box {
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    page.add_css_class("dashboard");
+    page.set_valign(gtk::Align::Start);
+    page
+}
+
+fn scroll(page: &gtk::Box) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder()
+        .child(page)
+        .hexpand(true)
+        .vexpand(true)
+        .build()
+}

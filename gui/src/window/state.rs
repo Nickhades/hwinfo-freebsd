@@ -1,4 +1,4 @@
-//! 主窗口状态逻辑：模型应用、选中/深度懒加载、传感器卡片刷新。
+//! 主窗口状态逻辑：模型应用、Tab 页面填充、选中/深度懒加载、实时传感器刷新。
 
 use core_rs::collector;
 use core_rs::model::{DeviceClass, HardwareModel, SensorKind, SensorReading};
@@ -6,11 +6,16 @@ use core_rs::model::{DeviceClass, HardwareModel, SensorKind, SensorReading};
 use super::device_list::{RowData, RowKind};
 use super::status_bar;
 use super::{detail_panel, AppState};
+use crate::widgets::{overview_page, sensor_page, storage_page};
 
 impl AppState {
-    /// 采集完成：刷新列表 / 总览 / 状态栏并保存模型。
+    /// 采集完成：刷新设备列表、概览/传感器/存储页、状态栏并保存模型。
     pub(super) fn apply_model(&self, model: HardwareModel) {
         self.rows.populate(&model);
+        let overview = overview_page::build(&self.overview_box, &model);
+        *self.temp_card.borrow_mut() = overview.temp;
+        *self.sensor_rows.borrow_mut() = sensor_page::build_page(&self.sensors_box, &model.sensors);
+        storage_page::build_page(&self.storage_box, &model);
         *self.sensor_cards.borrow_mut() = detail_panel::overview(&self.detail, &model);
         self.status.set_text(&status_bar::summary_text(&model));
         self.device_count.set(model.len());
@@ -18,12 +23,11 @@ impl AppState {
         *self.loading_model.borrow_mut() = false;
     }
 
-    /// 列表选中变化：渲染详情并按需触发深度采集；取消选中回到总览。
+    /// 设备页选中变化：渲染详情并按需触发深度采集；取消选中回到总览。
     pub(super) fn on_selection_changed(&self) {
         let row = self.rows.selected_row();
         match row {
             Some(row) => {
-                // 详情页会重建内容，丢弃总览卡片引用（避免对已销毁控件重复刷新）。
                 self.sensor_cards.borrow_mut().clear();
                 detail_panel::render(&self.detail, &self.model.borrow(), &row);
                 self.maybe_load_deep(&row);
@@ -35,8 +39,24 @@ impl AppState {
         }
     }
 
-    /// 用最新传感器读数刷新总览卡片（按传感器全名匹配；缺失的保留旧值）。
-    pub(super) fn update_sensor_cards(&self, sensors: &[SensorReading]) {
+    /// 1s 实时刷新：传感器页 Sparkline、概览温度卡、设备页总览卡片。
+    pub(super) fn update_live_sensors(&self, sensors: &[SensorReading]) {
+        sensor_page::update(&self.sensor_rows.borrow(), sensors);
+
+        if let Some(card) = self.temp_card.borrow().as_ref() {
+            let max = sensors
+                .iter()
+                .filter(|sensor| sensor.kind == SensorKind::Temperature)
+                .map(|sensor| sensor.value)
+                .fold(None, |best, value| {
+                    Some(best.map_or(value, |current: f64| current.max(value)))
+                });
+            if let Some(value) = max {
+                card.set_value(&format!("{value:.1}"));
+                card.set_status(temp_status(value));
+            }
+        }
+
         let cards = self.sensor_cards.borrow();
         for (name, card) in cards.iter() {
             if let Some(reading) = sensors
@@ -48,7 +68,6 @@ impl AppState {
         }
     }
 
-    /// PCI 设备首次选中时后台深度采集（失败只写 depth_note，不打断 UI）。
     fn maybe_load_deep(&self, row: &RowData) {
         if row.kind != RowKind::Device {
             return;
@@ -78,13 +97,27 @@ impl AppState {
         });
     }
 
-    /// 深度采集结果回填后，仅当该设备仍被选中时重建详情。
+    /// 深度结果回填：重建详情，并刷新概览（NVMe 健康）与存储页。
     pub(super) fn refresh_detail_if(&self, index: usize) {
+        let model = self.model.borrow();
         let selected = self.rows.selected_row();
         if let Some(row) = selected {
             if row.kind == RowKind::Device && row.index == index {
-                detail_panel::render(&self.detail, &self.model.borrow(), &row);
+                detail_panel::render(&self.detail, &model, &row);
             }
         }
+        let overview = overview_page::build(&self.overview_box, &model);
+        *self.temp_card.borrow_mut() = overview.temp;
+        storage_page::build_page(&self.storage_box, &model);
+    }
+}
+
+fn temp_status(value: f64) -> &'static str {
+    if value < 60.0 {
+        "good"
+    } else if value < 80.0 {
+        "warn"
+    } else {
+        "bad"
     }
 }
