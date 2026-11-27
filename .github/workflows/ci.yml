@@ -6,7 +6,7 @@ on:
 
 jobs:
   freebsd:
-    name: FreeBSD ${{ matrix.release }} (build + lint + portable tests)
+    name: FreeBSD ${{ matrix.release }} (CLI build + lint + portable tests)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -22,24 +22,25 @@ jobs:
           release: ${{ matrix.release }}
           usesh: true
           prepare: |
-            pkg install -y bash curl pkgconf cmake ninja llvm19 gtk4 bzip2
+            pkg install -y bash curl pkgconf cmake ninja llvm19
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup.sh
-            sh /tmp/rustup.sh -y --profile minimal --default-toolchain 1.100.0 --component rustfmt --component clippy
+            sh /tmp/rustup.sh -y --profile minimal --default-toolchain 1.100.0 \
+              --component rustfmt --component clippy
           run: |
             . "$HOME/.cargo/env"
             export LIBCLANG_PATH=/usr/local/llvm19/lib
             rustc --version && cargo --version
 
-            # 1) 代码规范硬门禁（任何 PR 都必须通过）
+            # 1) 代码规范硬门禁（core crates；GUI 需要 GTK4，见文件末尾说明）
             cargo fmt --all -- --check
-            cargo clippy --workspace --all-targets -- -D warnings
+            cargo clippy -p core-sys -p core-rs -p cli --all-targets -- -D warnings
 
-            # 2) 两个二进制都必须能在 FreeBSD 编译（GUI 需 GTK4）
-            cargo build --release -p cli -p gui
+            # 2) 在纯净 FreeBSD 上构建 CLI 二进制
+            cargo build --release -p cli
 
-            # 3) 编译全部测试；只运行与真实硬件无关的单元测试。
+            # 3) 编译测试；只运行与真实硬件无关的单元测试。
             #    m2/m3/m5/m6/m7 依赖传感器/PCI/NVMe/SMBIOS/USB/SATA，留在真机跑。
-            cargo test --workspace --no-run
+            cargo test -p core-sys -p core-rs -p cli --no-run
             cargo test -p core-sys
             cargo test -p core-rs --lib
 
@@ -50,7 +51,8 @@ jobs:
               core-c/tests/test_cam_smart_parse.c -o /tmp/test_cam_smart -lcam
             /tmp/test_cam_smart
 
-  # 真机测试（手动，或在有硬件的 self-hosted runner 上扩展）：
+  # 说明：GUI（gtk4-rs）需要 GTK4 + 完整 pkg-config 链（cairo/pango/freetype2/bzip2 等），
+  # vmactions 的精简 FreeBSD VM 缺 base 开发包；GUI 构建与截图验证在本机执行。
+  # 真机硬件测试（手动或 self-hosted runner）：
   #   cargo test -p core-rs --test m2_smoke
   #   sudo <m3/m5/m6/m7 smoke binary> ...   # 详见 README「测试」
-  #   有 SATA 盘时：storage::read_smart("ada0") 可补测 CAM SMART 真机路径
