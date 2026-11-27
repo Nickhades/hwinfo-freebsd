@@ -741,6 +741,8 @@ impl OwnedDevice {
 - **v3.3 存储协议栈**：`hwinfo_storage_disk_t` 追加 physical/transport/protocol/note；
   C 基于盘名 + `dev.umass.*.%pnpinfo` 判定 NVMe/PCIe、SATA/AHCI、USB/BOT/UASP；
   GUI 存储页画协议栈并关联 nvme0 PCIe Link，BOT 降级提示。
+- **v5.2 TUI**：ratatui + crossterm 全屏交互界面，TTY 自动进入；Tab/方向键/实时传感器/
+  设备树/详情/帮助；`--tui`/`--no-tui`；中英切换。
 - **v5.1 CLI 富仪表盘 + 双语**：CLI 健康摘要/SMBIOS/CPU/GPU/树/传感器/网络/存储协议栈/深度
   全量展示，ANSI 颜色与 `--lang zh|en`、`--no-color`；GUI `HWINFO_LANG=en`/config `lang=` 英文；
   `core-rs/i18n.rs` 统一中文/English 文案。

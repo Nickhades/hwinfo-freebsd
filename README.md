@@ -60,22 +60,43 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **合规**：不链接任何 GPL 组件（libdevinfo/libgeom/libcam/libusb20/GTK4 均为 BSD/LGPL 允许范围；
   `raw-cpuid`、`libc` 为 MIT/Apache-2.0）；FFI 契约 ABI v1 只尾部追加。
 
-## CLI
+## TUI（默认交互终端）
 
-CLI 现在也是完整的硬件仪表盘，不再只是设备列表：
+在终端直接运行 `hwinfo` 会进入全屏 TUI（类似 htop/lazygit）；重定向/管道时自动回退纯文本：
 
 ```sh
-sudo ./target/release/hwinfo                 # 中文富文本仪表盘（自动探测 TTY 颜色）
-./target/release/hwinfo --lang en            # English dashboard
-./target/release/hwinfo --lang en --no-color # 管道/日志友好的纯文本
-./target/release/hwinfo --stats              # 稳定 key=value 统计
-./target/release/hwinfo --format json        # 完整 JSON
-./target/release/hwinfo --export report.txt  # HWiNFO 风格报告
+hwinfo                 # TUI（交互终端）
+hwinfo --tui           # 强制 TUI
+hwinfo --no-tui        # 强制文本
+hwinfo --tui --lang en # 英文 TUI
+```
+
+| 按键 | 功能 |
+| --- | --- |
+| `Tab` / `Shift+Tab` | 概览 / 传感器 / 设备 / 存储 |
+| `1`–`4` | 直接切 Tab |
+| `↑↓` / `j k` | 选择行 |
+| `PgUp/PgDn`, `Home/End` | 快速跳转 |
+| `r` | 重新采集设备树 |
+| `l` | 中文 / English |
+| `?` | 快捷键帮助 |
+| `q` / `Esc` | 退出 |
+
+TUI 有健康摘要卡、实时传感器（1s）、设备总线树、存储协议栈/SMART、详情面板与状态栏。
+
+## CLI 文本仪表盘
+
+```sh
+hwinfo --no-tui --lang en                     # English text dashboard
+hwinfo --no-tui --lang en --no-color          # 管道/日志友好
+hwinfo --stats                                # 稳定 key=value
+hwinfo --format json                          # 完整 JSON
+hwinfo --export report.txt                    # HWiNFO 风格报告
 ```
 
 展示内容：健康摘要（CPU/GPU/内存/电池/网络）、SMBIOS、CPU/CPUID、AMD/NVIDIA、
 设备总线树、传感器、网络接口、存储协议栈与 SMART、USB、PCI/NVMe 深度信息。
-`--class` / `--limit` 过滤设备树；`HWINFO_LANG=en` 与 `--lang en` 等价。
+`--class` / `--limit` 过滤文本设备树；`HWINFO_LANG=en` 与 `--lang en` 等价。
 
 ## 语言 / Language
 
@@ -89,7 +110,7 @@ sudo ./target/release/hwinfo                 # 中文富文本仪表盘（自动
 ### 一键安装（预编译 release）
 
 ```sh
-curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.1.0/install.sh -o install.sh
+curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.2.0/install.sh -o install.sh
 sudo sh install.sh
 ```
 

@@ -1,7 +1,9 @@
 //! hwinfo CLI —— W1 版本：设备树 text/json 输出。
 
 mod output;
+mod tui;
 
+use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -39,6 +41,12 @@ struct Args {
     /// 禁用 ANSI 颜色
     #[arg(long)]
     no_color: bool,
+    /// 强制全屏 TUI（交互式终端）
+    #[arg(long)]
+    tui: bool,
+    /// 强制纯文本模式（不自动进入 TUI）
+    #[arg(long)]
+    no_tui: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -117,6 +125,15 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     }
     match args.format {
         Format::Text => {
+            let interactive = args.tui
+                || (!args.no_tui
+                    && std::io::stdout().is_terminal()
+                    && !args.stats
+                    && args.export.is_none());
+            if interactive {
+                tui::run(model)?;
+                return Ok(());
+            }
             let style = output::style::Style::detect(args.no_color);
             output::dashboard::print(&model, args.class.as_class(), args.limit, style);
         }

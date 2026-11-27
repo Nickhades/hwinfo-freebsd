@@ -99,7 +99,8 @@ core-rs/src/{lib.rs, report.rs, error/*, util/str.rs, ffi/{mod,cpu,sensors,net,p
              model/{mod,battery,cpu,depth,device,gpu,sensor,net,pci,nvme,smbios,usb,storage}.rs,
              collector/{mod,battery,cpu,gpu,sensors,net,smbios,usb,storage}.rs}
 core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke,m7_smoke,m8_smoke}.rs
-cli/src/{main.rs, output/{dashboard,devices,tables,storage_sections,smbios,stats,style}.rs}
+cli/src/{main.rs, output/{dashboard,devices,tables,storage_sections,smbios,stats,style}.rs,
+         tui/{mod,state,ui,ui_detail,ui_overview,ui_panels}.rs}
 gui/src/{main,app}.rs,
              report.rs, logger.rs, window/{mod,tabs,cpu_group,detail_panel,device_list,device_rows,
                      row_context,root_hint,devd,wire,status_bar,state,header,timers,load}.rs,
@@ -481,6 +482,17 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   GUI 36 次 Tab 切换 + 5 次刷新（无 ASan/UBSan 报告）；普通 `cargo test` 仍 28 项全绿。
 - 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
   LeakSanitizer 在 FreeBSD 当前不可用。
+
+### TUI 交互终端（v5.2.0，本地）
+
+- CLI 交互终端自动进入 ratatui/crossterm 全屏 TUI；管道/重定向自动回退文本，
+  `--tui` / `--no-tui` 可强制。备用屏幕 + raw mode，Drop guard 保证退出恢复。
+- Tab 概览/传感器/设备/存储；设备树按真实父子缩进；传感器 1s 刷新；
+  详情面板含 PCI/NVMe/SMART/协议栈；`l` 中英切换、`r` 重采、`?` 帮助、`q` 退出。
+- 依赖 `ratatui 0.29` + `crossterm 0.28`（均 MIT/Apache 兼容，不引入 GPL）。
+- 文件：`tui/mod 109`、`state 228`、`ui 196`、`ui_detail 215`、`ui_overview 148`、
+  `ui_panels 118`，全部 ≤250。
+- 实测 pty 启动/Tab/帮助/q 退出无 panic；`--no-tui` 文本路径继续由 34 项测试覆盖。
 
 ### CLI 富仪表盘 + 双语（v5.1.0，本地）
 
