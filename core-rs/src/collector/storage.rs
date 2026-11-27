@@ -1,20 +1,38 @@
 //! 存储采集：`kern.disks` 磁盘 + libgeom 分区拓扑 + ATA/SAT SMART。
 
 use crate::error::Error;
-use crate::model::{StorageDevice, StoragePartition, StorageSmart};
+use crate::model::{StorageDevice, StorageInterface, StoragePartition, StorageSmart};
 
 /// 单独读取某个磁盘的 SMART（供测试/CLI 深度使用）。
 pub fn read_smart(name: &str) -> Result<StorageSmart, Error> {
     crate::ffi::storage::read_smart(name)
 }
 
-fn smart_note(err: &Error) -> String {
+fn smart_note(err: &Error, name: &str, interface: Option<&StorageInterface>) -> String {
     if err.is_perm() {
-        "SMART 需要 root 权限（sudo 运行可见）".to_owned()
-    } else if err.is_unsupported() {
-        "SMART 不受支持（NVMe/控制器未启用或需 SAT 桥接）".to_owned()
+        return "SMART 需要 root 权限（sudo 运行可见）".to_owned();
+    }
+    if !err.is_unsupported() {
+        return err.to_string();
+    }
+    if name.starts_with("da") {
+        if let Some(interface) = interface {
+            match interface.protocol.as_deref() {
+                Some("BOT") => return "该 USB 盘走 BOT 桥接，通常不透传 ATA SMART；换 UASP 硬盘盒或直连 SATA 才能读取".to_owned(),
+                Some("UASP") => return "USB UASP 桥接盘未透传 ATA SMART；需支持 SAT 透传的硬盘盒".to_owned(),
+                Some("USB Mass Storage") => return "USB 桥接盘未提供 ATA SMART 透传".to_owned(),
+                _ => {}
+            }
+            if interface.transport.as_deref() == Some("USB") {
+                return "USB 桥接盘未提供 ATA SMART 透传".to_owned();
+            }
+        }
+        return "ATA/SAT SMART 不可用（SAS/SCSI 盘需 SCSI 日志页）".to_owned();
+    }
+    if name.starts_with("ada") {
+        "ATA SMART 不可用（控制器/固件未报告）".to_owned()
     } else {
-        err.to_string()
+        "ATA/SAT SMART 不可用（不支持该盘型）".to_owned()
     }
 }
 
@@ -61,11 +79,12 @@ pub fn collect() -> Vec<StorageDevice> {
     let mut out = Vec::with_capacity(disks.len());
     for disk in disks {
         let name = disk.name;
+        let interface = disk.interface;
         let driver = driver_for(&name);
         let (smart, smart_note) = match driver {
             Some("ada") | Some("da") => match read_smart(&name) {
                 Ok(smart) => (Some(smart), None),
-                Err(err) => (None, Some(smart_note(&err))),
+                Err(err) => (None, Some(smart_note(&err, &name, interface.as_ref()))),
             },
             Some("nda") => (
                 None,
@@ -81,8 +100,42 @@ pub fn collect() -> Vec<StorageDevice> {
             partitions,
             smart,
             smart_note,
-            interface: disk.interface,
+            interface,
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::StorageInterface;
+
+    fn usb(protocol: &str) -> StorageInterface {
+        StorageInterface {
+            physical: Some("USB-A / Type-C".to_owned()),
+            transport: Some("USB".to_owned()),
+            protocol: Some(protocol.to_owned()),
+            note: None,
+            source: None,
+        }
+    }
+
+    #[test]
+    fn usb_bridge_smart_note_is_protocol_specific() {
+        // 非 unsupported 错误原样返回；这里用 unsupported 构造真实路径。
+        let unsupported = || {
+            Error::C(crate::error::CError {
+                code: crate::error::ErrorCode::Unsupported,
+                sys_errno: 0,
+                message: None,
+            })
+        };
+        let bot = smart_note(&unsupported(), "da0", Some(&usb("BOT")));
+        let uasp = smart_note(&unsupported(), "da0", Some(&usb("UASP")));
+        assert!(bot.contains("BOT"), "{bot}");
+        assert!(!bot.contains("NVMe"), "{bot}");
+        assert!(uasp.contains("UASP"), "{uasp}");
+        assert!(!uasp.contains("NVMe"), "{uasp}");
+    }
 }

@@ -482,6 +482,18 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
   LeakSanitizer 在 FreeBSD 当前不可用。
 
+### 存储 SMART 文案修复（v5.0.1 开发中）
+
+- 旧 fallback 把任何 `da*` 的 ATA/SAT SMART 失败统一写成
+  “NVMe/控制器未启用或需 SAT 桥接”，对 USB BOT 盘是错误解释。
+- 现在按 `StorageInterface.protocol/transport` 分型：
+  BOT → 明确“USB BOT 桥接通常不透传 ATA SMART”；
+  UASP → “UASP 桥接未透传 ATA SMART”；
+  USB Mass Storage / 其它 USB → 通用桥接说明；
+  `da` 非 USB → SAS/SCSI 日志页说明；`ada` → ATA 控制器/固件未报告。
+- 实测 root：`da1` 得到 BOT 桥接说明；`nda0` 保持“SMART 见 NVMe 页”。
+  新增 1 项协议分型测试，全仓 30 项测试。
+
 ### install.sh（v5.0.0，本机验证）
 
 - 检查 FreeBSD/base 库；缺失包用 `/usr/sbin/pkg install -y gtk4 libdrm`（可 `--yes`）。
