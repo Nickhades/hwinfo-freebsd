@@ -10,6 +10,7 @@ pub enum SensorKind {
     Temperature,
     Fan,
     Voltage,
+    Frequency,
     Other,
 }
 
@@ -19,6 +20,7 @@ impl SensorKind {
             Self::Temperature => "temperature",
             Self::Fan => "fan",
             Self::Voltage => "voltage",
+            Self::Frequency => "frequency",
             Self::Other => "other",
         }
     }

@@ -9,7 +9,8 @@ SMBIOS、GEOM 存储拓扑/分区，输出结构化硬件属性矩阵。**C 核�
 CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 
 ![GUI 概览（浅色）](docs/screenshots/gui-light.png)
-![GUI 传感器（Sparkline）](docs/screenshots/gui-sensors.png)
+![GUI 传感器（16 核叠图 + 频率长条）](docs/screenshots/gui-sensors.png)
+![GUI CPUID 深度](docs/screenshots/gui-cpuid.png)
 ![GUI 设备拓扑](docs/screenshots/gui-devices.png)
 ![GUI 设备拓扑（展开 CPU 核心）](docs/screenshots/gui-devices-expanded.png)
 ![GUI 存储健康](docs/screenshots/gui-storage.png)
@@ -18,21 +19,27 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 
 - **设备树**：libdevinfo 全树（本机约 340 设备）+ PCI/USB/CPU 分类；PCI Class Code 映射为
   人类可读名称（Host bridge / VGA compatible controller / NVM Express controller …）。
-- **传感器**：`sysctl` 全树枚举（cpu/amdtemp/acpi_thermal），GUI 1s 刷新 + 最近 60s Sparkline。
+- **传感器**：`sysctl` 全树动态枚举（温度/风扇/电压/频率），GUI 1s 刷新；CPU 16 核温度叠图 +
+  风扇/频率长条。
 - **网络**：`getifaddrs` 接口、地址、MAC、MTU、统计。
+- **CPU 深度**：`raw-cpuid` 读厂商/品牌/family/model/stepping/指令集/L1–L3 缓存；
+  微码 revision 走 `cpuctl` MSR 0x8B（root），不做型号表硬编码。
 - **NVMe**：Identify Controller/Namespace + SMART 健康页（root）。
 - **SMBIOS**：非 root 读 kenv 摘要；root 读 `/dev/mem` 全表（Type 0/1/2/17，DDR5 容量/频率）。
 - **USB**：libusb20 枚举（VID/PID/class/speed/字符串）+ 与设备树节点四元交叉匹配（root）。
 - **存储**：`kern.disks` 发现磁盘 + GEOM provider 拓扑（磁盘/分区/标签）+ ATA/SAT SMART（root）。
 - **降级可视化**：`depth`/`depth_note` 全链路；非 root 状态栏显示“受限模式（缺失 N 项）”，
   详情顶部黄色告警、点击状态栏 Popover 提示如何用 `sudo` 获取完整深度信息。
+- **报告导出**：顶栏一键保存完整 JSON 或 HWiNFO 风格文本（论坛求助）。
+- **热插拔**：devd `/var/run/devd.seqpacket.pipe` 事件驱动（250ms 防抖），socket 不可用时
+  才回退 15s 轮询。
 - **GUI（v2 仪表盘）**：顶部 Tab（概览 / 传感器 / 设备 / 存储）+ 状态色大数值卡 +
   右侧“组成分布”环形图；传感器 Sparkline 按温度状态变色并带渐变填充；设备页 CPU 16 核
   默认聚合为一行（双击展开）、右侧列去重显示 ACPI、分类 emoji 徽标、默认隐藏 unknown、
   右键复制名称/JSON；存储页把 NVMe 磨损/温度**内联**到 ndaX 卡片（自动读取，root）；
   浅/暗双主题。
-- **合规**：不链接任何 GPL 组件（libdevinfo/libgeom/libcam/libusb20/GTK4 均为 BSD/LGPL 允许范围）；
-  FFI 契约 ABI v1 只尾部追加。
+- **合规**：不链接任何 GPL 组件（libdevinfo/libgeom/libcam/libusb20/GTK4 均为 BSD/LGPL 允许范围；
+  `raw-cpuid`、`libc` 为 MIT/Apache-2.0）；FFI 契约 ABI v1 只尾部追加。
 
 ## 构建
 
@@ -59,10 +66,9 @@ HWINFO_THEME=dark ./target/release/hwinfo-gui # 暗色启动
 sudo ./target/release/hwinfo-gui              # “全量模式”（需 X 权限，建议 XAUTHORITY 加持）
 ```
 
-GUI 交互：顶部 Tab 切换概览/传感器/设备/存储；设备页双击“CPU 核心（16 核）”聚合行或
-工具栏“CPU 核心”开关展开 16 个逻辑核；点击 PCI 设备才按需加载深度信息；
-传感器页 1s 刷新并绘制 60s 状态色 Sparkline；设备页右键复制名称/JSON、过滤内部节点；
-存储页自动读取 NVMe SMART 并内联到 ndaX；状态栏显示全量/受限模式，点击查看 `sudo` 提示。
+GUI 交互：顶部 Tab 切换概览/传感器/设备/存储；设备页双击 CPU 聚合行或“CPU 核心”开关展开，
+点 cpu0 查看 CPUID 深度；顶栏下载按钮导出 JSON/TXT；传感器页 1s 刷新、16 核温度叠图 +
+风扇/频率长条；存储页自动读取 NVMe SMART 并内联到 ndaX；devd 事件驱动热插拔。
 
 ## 打包与 CI
 

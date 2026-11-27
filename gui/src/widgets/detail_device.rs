@@ -6,6 +6,7 @@ use gtk4 as gtk;
 use core_rs::model::HardwareModel;
 
 use super::detail_common::{format_bytes, line, opt, section, title, warn};
+use super::detail_cpu;
 use super::smart_bar::smart_bar;
 
 /// 渲染设备详情；`index` 为 `model.devices` 的下标。
@@ -23,6 +24,11 @@ pub fn render(container: &gtk::Box, model: &HardwareModel, index: usize) {
 
     if let Some(note) = &device.depth_note {
         warn(container, note);
+    }
+    if device.class == core_rs::model::DeviceClass::Cpu {
+        if let Some(cpu) = &model.cpu {
+            detail_cpu::render(container, cpu);
+        }
     }
     if let Some(pci) = &device.pci {
         render_pci(container, pci);

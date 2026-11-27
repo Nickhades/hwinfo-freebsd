@@ -90,25 +90,26 @@ core-c/src/pci/{class_table,class_lookup,config_space,dispatch}.c
 core-c/src/nvme/{passthrough,identify_ctrl,identify_ns,smart,node_match}.c
 core-c/src/usb/{enumerate,descriptor}.c
 core-c/src/smbios/{entry,kenv,parse,type0_bios,type1_system,type2_board,type17_memory}.c
+core-c/src/cpu/microcode.c
 core-c/src/storage/{enumerate,cam_smart,geom_topology}.c
 core-c/vendor/smbios-parser/                    # Apache-2.0，独立编译不套 -Werror
 core-sys/{Cargo.toml,build.rs,src/lib.rs}       # cc + bindgen
-core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme,smbios,usb,storage}.rs,
+core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,cpu,sensors,net,pci,nvme,smbios,usb,storage}.rs,
              tree/{mod,device,owned,walk}.rs,
-             model/{mod,depth,device,sensor,net,pci,nvme,smbios,usb,storage}.rs,
-             collector/{mod,sensors,net,smbios,usb,storage}.rs}
+             model/{mod,cpu,depth,device,sensor,net,pci,nvme,smbios,usb,storage}.rs,
+             collector/{mod,cpu,sensors,net,smbios,usb,storage}.rs}
 core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke,m7_smoke}.rs
 cli/src/{main.rs, output/{mod,text}.rs}
 gui/src/{main,app}.rs,
-             window/{mod,tabs,cpu_group,detail_panel,device_list,device_rows,row_context,
-                     status_bar,state,header,timers}.rs,
+             report.rs, window/{mod,tabs,cpu_group,detail_panel,device_list,device_rows,
+                     row_context,devd,wire,status_bar,state,header,timers}.rs,
              theme/{mod,light,dark}.rs, icon/mod.rs,
-             widgets/{mod,smart_bar,sensor_card,sparkline,metric_card,distribution,
-                      system_info_card,nvme_health,overview_page,sensor_page,storage_page,
-                      detail_common,detail_cpu_group,detail_device,detail_overview,
-                      detail_usb,detail_storage}.rs}
+             widgets/{mod,smart_bar,sensor_card,multi_chart,sensor_chart,sensor_bars,
+                      metric_card,distribution,system_info_card,nvme_health,overview_page,
+                      sensor_page,storage_page,detail_common,detail_cpu,detail_cpu_group,
+                      detail_device,detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-expanded,gui-storage}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-expanded,gui-cpuid,gui-storage}.png
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
@@ -300,6 +301,31 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   `ColumnView`，并用 `translate_coordinates` 计算弹窗位置；修复后 root 实例做
   “右键 → 弹窗打开 → 滚动回收行 → 切 Tab” 压力测试存活。改 GUI 代码时注意：
   **不要覆盖正在运行的二进制**（会 SIGBUS/映射失效），构建前先 `pkill hwinfo-gui`。
+
+### v2.1–v2.5 数据深度 / 动态交互（本地完成，未推送）
+
+- **CPU 深度（v2.1）**：`core-rs/collector/cpu.rs` 用 `raw-cpuid`（MIT/Apache-2.0，safe API）
+  读 vendor/brand/family/model/stepping/指令集/L1–L3 缓存；**微码 revision 改走 C `cpuctl`
+  MSR 0x8B**（`core-c/src/cpu/microcode.c`，root），因为实测 AMD CPUID.01H.EBX 微码字段
+  每次调用漂移。新增 `HardwareModel.cpu: Option<CpuInfo>`（serde 可选字段）；GUI 点 cpu0 显示
+  CPUID 深度，CPU 聚合行自动使用品牌串。
+- **导出报告（v2.2）**：顶栏下载按钮 → GTK `FileDialog` → 完整 JSON 或 HWiNFO 风格 `.txt`；
+  `gui/src/report.rs`。
+- **devd 热插拔（v2.4）**：`gui/src/window/devd.rs` 用 libc AF_UNIX SOCK_SEQPACKET 连
+  `/var/run/devd.seqpacket.pipe`（实测 socket 存在且 world-writable），事件经 async-channel
+  回主线程，250ms 防抖后 `load_model()`；socket 失败才回退 15s 轮询。**注意**：这是 GUI 首次
+  引入 unsafe（仅 socket open/read/close 三个小函数），其余 GUI 仍零 unsafe。
+- **传感器细化（v2.5）**：新增 `SensorKind::Frequency` + C `freq.c`（动态扫 `dev.cpu.N.freq`）；
+  `multi_chart.rs` 把 16 个 CPU 核心温度叠成一张 60s 图；`sensor_bars.rs` 风扇/频率长条
+  （相对观测峰值，标签绝对值；没有传感器就显示“未检测到”，不伪造）。
+- **硬编码边界**：CPU 型号/缓存/指令集全部 CPUID/C MSR；频率来自 sysctl；风扇/频率不存在时
+  不显示假数据；devd 路径是 FreeBSD 标准接口，非设备型号硬编码。
+- **文件规模**：`window/mod 227`、`device_rows 238`、`sensor_page 162`、`sensor_chart 151`、
+  `multi_chart 129`、`report 178`，全部 ≤250。
+- **验证**：26 项非 root 测试全绿；fmt/clippy 全 workspace 通过；root 下 CLI 输出
+  `microcode=0xa70410a`；GUI 截图 `gui-cpuid.png`、`gui-sensors.png`。
+- **未完成/需真机验证**：devd 真实 USB/ACPI 插拔事件未在本会话触发（socket 已连接）；
+  导出 FileDialog 的自动化点击被当前 X 叠加窗口阻断，按钮/回调已接线但需人工点一次确认。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 

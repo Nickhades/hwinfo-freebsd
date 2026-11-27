@@ -51,6 +51,8 @@ fn kind_from_raw(raw: bindings::hwinfo_sensor_kind_t) -> SensorKind {
         SensorKind::Fan
     } else if raw == bindings::hwinfo_sensor_kind_t_HWINFO_SENSOR_VOLTAGE {
         SensorKind::Voltage
+    } else if raw == bindings::hwinfo_sensor_kind_t_HWINFO_SENSOR_FREQUENCY {
+        SensorKind::Frequency
     } else {
         SensorKind::Other
     }

@@ -1,12 +1,19 @@
-//! 后台定时任务：传感器读数 1s 刷新（Sparkline/仪表盘）+ 设备树 5s 热插拔检测。
+//! 后台事件：传感器读数 1s 刷新 + devd 事件驱动的热插拔（v2.4）。
+//!
+//! 主路径监听 `/var/run/devd.seqpacket.pipe`：收到 ACPI/USB/GEOM 等事件后
+//! 防抖 250ms 重采模型；socket 不可用时才回退 15s 轻量设备计数轮询。
 
+use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
+use gtk::glib;
 use gtk4 as gtk;
 
 use core_rs::collector;
 use core_rs::DeviceTree;
 
+use super::devd;
 use super::load_model;
 use super::AppState;
 
@@ -21,10 +28,48 @@ pub fn start_sensor_refresh(state: &Rc<AppState>) {
     });
 }
 
-/// 启动热插拔检测：每 5 秒轻量 walk 设备树计数，数量变化（如 kldload）则自动重采。
+/// 启动热插拔监听：优先 devd seqpacket；不可用时回退 15s 轮询。
 pub fn start_hotplug_watch(state: &Rc<AppState>) {
+    match devd::spawn_listener() {
+        Ok(receiver) => start_devd_events(state, receiver),
+        Err(err) => {
+            eprintln!("devd 不可用，回退 15s 轮询：{err}");
+            start_fallback_poll(state);
+        }
+    }
+}
+
+fn start_devd_events(state: &Rc<AppState>, receiver: async_channel::Receiver<String>) {
+    let pending = Rc::new(Cell::new(false));
+    let state_for_events = state.clone();
+    glib::spawn_future_local(async move {
+        while let Ok(event) = receiver.recv().await {
+            if !is_hardware_event(&event) || pending.replace(true) {
+                continue;
+            }
+            let state = state_for_events.clone();
+            let pending = pending.clone();
+            glib::timeout_add_local_once(Duration::from_millis(250), move || {
+                pending.set(false);
+                if !*state.loading_model.borrow() {
+                    load_model(state.clone());
+                }
+            });
+        }
+    });
+}
+
+fn is_hardware_event(event: &str) -> bool {
+    event.contains("system=")
+        || event.contains("subsystem=")
+        || event.contains("type=")
+        || event.contains("nomatch")
+}
+
+/// 兜底：低频轻量 walk 计数，避免 devd 不可用时完全失去热插拔。
+fn start_fallback_poll(state: &Rc<AppState>) {
     let state = state.clone();
-    gtk::glib::timeout_add_seconds_local(5, move || {
+    gtk::glib::timeout_add_seconds_local(15, move || {
         if *state.loading_model.borrow() {
             return gtk::glib::ControlFlow::Continue;
         }

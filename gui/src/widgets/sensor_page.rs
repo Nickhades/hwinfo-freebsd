@@ -1,107 +1,111 @@
-//! 传感器页：实时数值 + 最近 60 秒 Sparkline。
+//! 传感器页（v2.5）：CPU 核心温度叠图 + 风扇/频率长条 + 其余读数网格。
 //!
-//! 每行由主窗口 1s 定时器调用 `update()` 更新；不重建控件，避免列表闪烁。
+//! 1s 定时器调用 `update()`，不重建控件；图表/长条/标签句柄共享。
 
 use gtk::prelude::*;
 use gtk4 as gtk;
 
 use core_rs::model::{SensorKind, SensorReading};
 
-use super::detail_common::clear;
-use super::sparkline::Sparkline;
+use super::detail_common::{clear, section};
+use super::sensor_bars::{self, BarRow};
+use super::sensor_chart::{self, ChartPanel};
 
-/// 一行传感器控件与对应的 Sparkline。
+/// 其余传感器的紧凑数值行。
 pub struct SensorRow {
     pub name: String,
     pub value: gtk::Label,
-    pub spark: Sparkline,
 }
 
-/// 构建传感器页并返回行句柄（供定时刷新）。
-pub fn build_page(container: &gtk::Box, sensors: &[SensorReading]) -> Vec<SensorRow> {
+pub struct SensorPage {
+    chart: Option<ChartPanel>,
+    bars: Vec<BarRow>,
+    rows: Vec<SensorRow>,
+}
+
+/// 构建传感器页。
+pub fn build_page(container: &gtk::Box, sensors: &[SensorReading]) -> SensorPage {
     clear(container);
     let title = gtk::Label::new(Some(&format!("传感器实时读数 · {} 项", sensors.len())));
     title.set_xalign(0.0);
     title.add_css_class("title");
     container.append(&title);
-
     let hint = gtk::Label::new(Some(
-        "最近 60 秒采样 · 1s 刷新（温度：<60 绿 / 60–80 黄 / >80 红）",
+        "1s 采样 · CPU 核心温度叠图 · 风扇/频率长条为相对观测峰值，标签为绝对值",
     ));
     hint.set_xalign(0.0);
+    hint.set_wrap(true);
     hint.add_css_class("subtitle");
     container.append(&hint);
 
-    let mut ordered: Vec<&SensorReading> = sensors.iter().collect();
-    ordered.sort_by(|a, b| {
-        kind_rank(a.kind)
-            .cmp(&kind_rank(b.kind))
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    let chart = sensor_chart::build(container, sensors);
+    container.append(&section("风扇 / 频率"));
+    let bars = sensor_bars::build(container, sensors);
 
-    let mut rows = Vec::with_capacity(ordered.len());
-    for sensor in ordered {
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        row.add_css_class("sensor-row");
+    let cpu_cores: Vec<&SensorReading> = sensors
+        .iter()
+        .filter(|sensor| sensor.kind == SensorKind::Temperature && is_cpu_core(sensor))
+        .collect();
+    let chart_covers_cores = chart.is_some() && cpu_cores.len() >= 2;
+    let mut others: Vec<&SensorReading> = sensors
+        .iter()
+        .filter(|sensor| {
+            if chart_covers_cores && is_cpu_core(sensor) {
+                return false;
+            }
+            !matches!(sensor.kind, SensorKind::Fan | SensorKind::Frequency)
+        })
+        .collect();
+    others.sort_by(|a, b| a.name.cmp(&b.name));
 
-        let name = gtk::Label::new(Some(&short_name(sensor)));
-        name.set_xalign(0.0);
-        name.set_width_chars(24);
-        name.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        name.add_css_class("sensor-name");
-        name.set_tooltip_text(Some(&format!(
-            "{}\n{}",
-            sensor.name,
-            sensor.label.as_deref().unwrap_or("(no label)")
-        )));
-
-        let value = gtk::Label::new(Some(&format_value(
-            sensor.kind,
-            sensor.unit.as_deref(),
-            sensor.value,
-        )));
-        value.set_xalign(1.0);
-        value.set_width_chars(12);
-        value.add_css_class("sensor-value");
-        apply_status(&value, sensor);
-
-        let spark = Sparkline::new(170, 32, 60, sensor.value, sensor.kind);
-        row.append(&name);
-        row.append(&value);
-        row.append(&spark.widget());
-        container.append(&row);
-
-        rows.push(SensorRow {
-            name: sensor.name.clone(),
-            value,
-            spark,
-        });
+    let mut rows = Vec::with_capacity(others.len());
+    if !others.is_empty() {
+        container.append(&section("其他传感器"));
+        let grid = gtk::Grid::builder()
+            .column_spacing(18)
+            .row_spacing(4)
+            .column_homogeneous(true)
+            .build();
+        for (index, sensor) in others.iter().enumerate() {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            let name = gtk::Label::new(Some(&short_name(sensor)));
+            name.set_xalign(0.0);
+            name.add_css_class("sensor-name");
+            name.set_tooltip_text(Some(&sensor.name));
+            let value = gtk::Label::new(Some(&format_value(sensor)));
+            value.set_xalign(1.0);
+            value.set_hexpand(true);
+            value.add_css_class("sensor-value");
+            apply_status(&value, sensor);
+            row.append(&name);
+            row.append(&value);
+            grid.attach(&row, (index % 2) as i32, (index / 2) as i32, 1, 1);
+            rows.push(SensorRow {
+                name: sensor.name.clone(),
+                value,
+            });
+        }
+        container.append(&grid);
     }
-    rows
+
+    SensorPage { chart, bars, rows }
 }
 
-/// 定时刷新：按传感器全名匹配；更新数值、颜色并推入 Sparkline。
-pub fn update(rows: &[SensorRow], sensors: &[SensorReading]) {
-    for row in rows {
+pub fn update(page: &SensorPage, sensors: &[SensorReading]) {
+    if let Some(chart) = &page.chart {
+        chart.update(sensors);
+    }
+    sensor_bars::update(&page.bars, sensors);
+    for row in &page.rows {
         if let Some(sensor) = sensors.iter().find(|sensor| sensor.name == row.name) {
-            row.value.set_text(&format_value(
-                sensor.kind,
-                sensor.unit.as_deref(),
-                sensor.value,
-            ));
+            row.value.set_text(&format_value(sensor));
             apply_status(&row.value, sensor);
-            row.spark.push(sensor.value);
         }
     }
 }
 
-fn kind_rank(kind: SensorKind) -> u8 {
-    match kind {
-        SensorKind::Temperature => 0,
-        SensorKind::Fan => 1,
-        SensorKind::Voltage => 2,
-        SensorKind::Other => 3,
-    }
+fn is_cpu_core(sensor: &SensorReading) -> bool {
+    sensor.name.starts_with("dev.cpu.") && sensor.name.ends_with(".temperature")
 }
 
 fn short_name(sensor: &SensorReading) -> String {
@@ -127,14 +131,15 @@ fn short_name(sensor: &SensorReading) -> String {
     sensor.label.clone().unwrap_or_else(|| sensor.name.clone())
 }
 
-fn format_value(kind: SensorKind, unit: Option<&str>, value: f64) -> String {
-    match kind {
-        SensorKind::Temperature => format!("{value:.1} °C"),
-        SensorKind::Fan => format!("{value:.0} RPM"),
-        SensorKind::Voltage => format!("{value:.3} V"),
-        SensorKind::Other => match unit {
-            Some(unit) => format!("{value:.2} {unit}"),
-            None => format!("{value:.2}"),
+fn format_value(sensor: &SensorReading) -> String {
+    match sensor.kind {
+        SensorKind::Temperature => format!("{:.1} °C", sensor.value),
+        SensorKind::Fan => format!("{:.0} RPM", sensor.value),
+        SensorKind::Voltage => format!("{:.3} V", sensor.value),
+        SensorKind::Frequency => format!("{:.0} MHz", sensor.value),
+        SensorKind::Other => match sensor.unit.as_deref() {
+            Some(unit) => format!("{:.2} {unit}", sensor.value),
+            None => format!("{:.2}", sensor.value),
         },
     }
 }

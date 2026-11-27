@@ -4,6 +4,7 @@
 //! C 侧 malloc 数组 + 配套 free，Rust 侧一次性拷贝成模型后由 RAII 释放。
 //! 上层（collector/CLI）永远看不到裸指针。
 
+pub(crate) mod cpu;
 pub(crate) mod net;
 pub(crate) mod nvme;
 pub(crate) mod pci;

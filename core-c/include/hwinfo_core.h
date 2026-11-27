@@ -145,13 +145,24 @@ hwinfo_device_t *hwinfo_device_clone(const hwinfo_device_t *dev,
 
 void hwinfo_device_free(hwinfo_device_t *dev);
 
+/* ================= CPU 深度：微码 revision（需 root） ================= */
+
+/*
+ * 读取当前 CPU 已加载的微码 revision（MSR 0x8B 低 32 位）。
+ * 成功返回 HWINFO_OK 并写 *out_revision；非 root 返回 HWINFO_ERR_PERM。
+ * 这是 CPUID 之外的补充：部分 AMD 平台 CPUID.01H.EBX 微码字段不可靠。
+ */
+hwinfo_error_t hwinfo_cpu_microcode(uint32_t *out_revision,
+                                    hwinfo_error_detail_t *err);
+
 /* ================= 传感器：sysctl 动态枚举（非 root 可用） ================= */
 
 typedef enum {
     HWINFO_SENSOR_OTHER = 0,
     HWINFO_SENSOR_TEMPERATURE,
     HWINFO_SENSOR_FAN,
-    HWINFO_SENSOR_VOLTAGE
+    HWINFO_SENSOR_VOLTAGE,
+    HWINFO_SENSOR_FREQUENCY
 } hwinfo_sensor_kind_t;
 
 /*

@@ -7,6 +7,7 @@ description = "FreeBSD hwinfo 安全 Rust 封装层（唯一信任边界之上�
 
 [dependencies]
 core-sys = { path = "../core-sys" }
+raw-cpuid = "11"
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

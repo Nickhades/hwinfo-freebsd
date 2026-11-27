@@ -30,6 +30,12 @@ int hwinfo_sensors_decode_fan(const char *name, const char *fmt,
                               const unsigned char *value, size_t value_len,
                               double *out_value, const char **out_unit);
 
+/* 频率解码：整数 + 名称含 ".freq" → MHz（dev.cpu.N.freq）。 */
+int hwinfo_sensors_decode_frequency(const char *name, const char *fmt,
+                                    const unsigned char *value,
+                                    size_t value_len, double *out_value,
+                                    const char **out_unit);
+
 /* 电压解码：整数 + 名称含 "volt" → V。返回 1 表示识别成功。 */
 int hwinfo_sensors_decode_voltage(const char *name, const char *fmt,
                                   const unsigned char *value,

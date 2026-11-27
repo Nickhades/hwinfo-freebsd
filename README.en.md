@@ -10,6 +10,7 @@ layer builds the typed model shared by the CLI and the GTK4 GUI
 
 ![GUI overview](docs/screenshots/gui-light.png)
 ![GUI sensors](docs/screenshots/gui-sensors.png)
+![GUI CPUID](docs/screenshots/gui-cpuid.png)
 ![GUI devices](docs/screenshots/gui-devices.png)
 ![GUI devices expanded](docs/screenshots/gui-devices-expanded.png)
 ![GUI storage](docs/screenshots/gui-storage.png)
@@ -32,11 +33,14 @@ layer builds the typed model shared by the CLI and the GTK4 GUI
 - **Graceful degradation**: `depth` / `depth_note` across the whole stack; as a
   non-root user the status bar shows “limited mode (N missing)”, detail panels
   show a yellow warning, and clicking the status bar shows a `sudo` hint.
-- **GUI (v2 dashboard)**: Tabbed stack (Overview / Sensors / Devices / Storage) with large
-  colour-coded metric cards and a composition donut; 60s Sparklines tinted by temperature
-  state with gradient fill; CPU cores collapsed into one row (double-click to expand);
-  virtualized device list with emoji badges, unknown-node filtering and row context menu;
-  NVMe SMART inlined into ndaX storage cards (auto-loaded, root); light/dark themes.
+- **CPU depth**: runtime CPUID via `raw-cpuid` (vendor/brand/family/model/stepping/features/
+  L1–L3 caches); loaded microcode revision via cpuctl MSR 0x8B (root); no model tables.
+- **Report export**: one-click JSON or HWiNFO-style text via native file dialog.
+- **Hot-plug**: devd `/var/run/devd.seqpacket.pipe` event-driven refresh (250ms debounce),
+  with a 15s polling fallback only when the socket is unavailable.
+- **GUI (v2 dashboard)**: Tabbed stack + metric cards/donut; 16-core temperature overlay chart
+  and fan/frequency bars; CPU cores collapsed into one row (double-click to expand);
+  virtualized device list with emoji badges/context menu; NVMe SMART inlined into ndaX cards.
 - **License hygiene**: no GPL components are linked (libdevinfo/libgeom/libcam/
   libusb20/GTK4 are BSD/LGPL-compatible); the FFI contract is append-only ABI v1.
 

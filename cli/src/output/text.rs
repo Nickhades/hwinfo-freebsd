@@ -49,6 +49,7 @@ pub fn print_stats(model: &HardwareModel) {
         SensorKind::Temperature,
         SensorKind::Fan,
         SensorKind::Voltage,
+        SensorKind::Frequency,
         SensorKind::Other,
     ] {
         println!("  {:<12}= {}", kind.as_str(), model.count_sensors(kind));

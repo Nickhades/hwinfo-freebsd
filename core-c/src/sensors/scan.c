@@ -29,7 +29,8 @@ struct sensor_list {
 static int sensor_is_candidate(const char *name)
 {
     return strstr(name, "temperature") != NULL || strstr(name, "sensor") != NULL ||
-           strstr(name, "fan") != NULL || strstr(name, "volt") != NULL;
+           strstr(name, "fan") != NULL || strstr(name, "volt") != NULL ||
+           strstr(name, ".freq") != NULL;
 }
 
 /* 取当前 OID 的后继 OID。返回 1=成功，0=遍历结束，-1=错误。 */
@@ -224,6 +225,9 @@ hwinfo_error_t hwinfo_sensors_enumerate(hwinfo_sensor_t **out_items,
         } else if (hwinfo_sensors_decode_voltage(name, fmt, value, value_len,
                                                  &numeric, &unit)) {
             kind = HWINFO_SENSOR_VOLTAGE;
+        } else if (hwinfo_sensors_decode_frequency(name, fmt, value, value_len,
+                                                   &numeric, &unit)) {
+            kind = HWINFO_SENSOR_FREQUENCY;
         } else {
             continue;
         }

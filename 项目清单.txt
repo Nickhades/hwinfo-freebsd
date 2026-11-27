@@ -726,6 +726,17 @@ impl OwnedDevice {
   `widgets/{sparkline,metric_card,overview_page,sensor_page,storage_page,distribution,
   system_info_card,nvme_health,detail_cpu_group,sensor_card}.rs`；
   全部 .rs ≤250 行。`HWINFO_TAB=overview|sensors|devices|storage` 可指定初始页。
+
+- **v2.1 CPUID 深度**：`raw-cpuid` 读 vendor/brand/family/model/stepping/features/L1–L3；
+  微码 revision 走 C `cpuctl` MSR 0x8B（root；AMD CPUID.01H.EBX 字段实测漂移不可用）。
+  模型新增 `HardwareModel.cpu: Option<CpuInfo>`，GUI 设备页点 cpu0 展示。
+- **v2.2 报告导出**：顶栏 FileDialog，JSON（完整模型）或 HWiNFO 风格文本。
+- **v2.4 devd 热插拔**：Rust libc AF_UNIX SOCK_SEQPACKET 监听 `/var/run/devd.seqpacket.pipe`，
+  250ms 防抖触发 `load_model`；socket 不可用才回退 15s 轮询。GUI 仅 `window/devd.rs` 有
+  socket unsafe 封装。
+- **v2.5 传感器图表**：新增 `SensorKind::Frequency` 与 C `freq.c`（`dev.cpu.N.freq` 动态探测）；
+  16 核温度叠图 + 风扇/频率长条（相对观测峰值，不伪造无传感器数据）。
+- **ABI 追加**：`hwinfo_cpu_microcode()`、`HWINFO_SENSOR_FREQUENCY`（尾部追加，旧字段不变）。
 - **v2 微调**：概览下区左侧 SMBIOS 卡 + 右侧 cairo 组成环形图；Sparkline 按温度状态
   绿/橙/红并加渐变填充；CPU 核默认聚合一行（双击/工具栏展开，聚合详情，cpuN 列去重为
   ACPI）；存储页自动后台补采 nvmeX 深度数据并把 NVMe 磨损/温度内联进 ndaX 卡片

@@ -8,11 +8,14 @@ use core_rs::model::DeviceInfo;
 use super::device_rows::{RowData, RowKind};
 
 /// 构造聚合行；`cpus` 是原始 CPU 设备切片。
-pub fn group_row(cpus: &[&DeviceInfo], expanded: bool) -> RowData {
+pub fn group_row(cpus: &[&DeviceInfo], brand: Option<&str>, expanded: bool) -> RowData {
     RowData {
         kind: RowKind::CpuGroup,
         index: 0,
-        name: format!("CPU 核心（{} 核）", cpus.len()),
+        name: brand
+            .map(|brand| brand.split(" with ").next().unwrap_or(brand).to_owned())
+            .map(|brand| format!("{brand}（{} 核）", cpus.len()))
+            .unwrap_or_else(|| format!("CPU 核心（{} 核）", cpus.len())),
         class: "cpu".to_owned(),
         subtitle: if expanded {
             "已展开 · 双击折叠".to_owned()

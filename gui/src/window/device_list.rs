@@ -58,6 +58,7 @@ impl RowsView {
             self.store
                 .append(&glib::BoxedAnyObject::new(super::cpu_group::group_row(
                     &cpu_refs,
+                    model.cpu.as_ref().map(|cpu| cpu.brand.as_str()),
                     self.show_cpu_cores.get(),
                 )));
             if self.show_cpu_cores.get() {

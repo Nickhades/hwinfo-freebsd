@@ -18,12 +18,13 @@ use core_rs::{DeviceDeep, DeviceTree};
 use crate::theme::{self, Theme};
 use crate::widgets::metric_card::MetricCard;
 use crate::widgets::sensor_card::SensorCard;
-use crate::widgets::sensor_page::SensorRow;
+use crate::widgets::sensor_page::SensorPage;
 use crate::window::device_list::{RowKind, RowsView};
 use crate::window::tabs::Tabs;
 
 mod cpu_group;
 mod detail_panel;
+mod devd;
 mod device_list;
 mod device_rows;
 mod header;
@@ -32,6 +33,7 @@ mod state;
 mod status_bar;
 mod tabs;
 mod timers;
+mod wire;
 
 pub struct AppState {
     rows: RowsView,
@@ -47,8 +49,8 @@ pub struct AppState {
     loading: RefCell<HashSet<usize>>,
     /// 设备页的实时传感器卡片（详情总览重建时整体替换）。
     sensor_cards: RefCell<Vec<(String, SensorCard)>>,
-    /// 传感器页的行句柄（1s 刷新）。
-    sensor_rows: RefCell<Vec<SensorRow>>,
+    /// 传感器页图表/长条/标签句柄（1s 刷新）。
+    sensor_page: RefCell<Option<SensorPage>>,
     /// 概览页温度卡（1s 刷新）。
     temp_card: RefCell<Option<MetricCard>>,
     loading_model: RefCell<bool>,
@@ -105,7 +107,7 @@ pub fn build(app: &gtk::Application) {
         model: RefCell::new(HardwareModel::default()),
         loading: RefCell::new(HashSet::new()),
         sensor_cards: RefCell::new(Vec::new()),
-        sensor_rows: RefCell::new(Vec::new()),
+        sensor_page: RefCell::new(None),
         temp_card: RefCell::new(None),
         loading_model: RefCell::new(false),
         device_count: Cell::new(0),
@@ -117,6 +119,8 @@ pub fn build(app: &gtk::Application) {
         state.rows.set_show_cpu_cores(true);
         state.cpu_cores.set_active(true);
     }
+    wire::connect_header(&state, &header, &window);
+
     // 设备页：选中详情 + 深度懒加载
     {
         let state = state.clone();
@@ -159,31 +163,6 @@ pub fn build(app: &gtk::Application) {
                 state.cpu_cores.set_active(next);
             }
         });
-    }
-    // 主题切换
-    {
-        let state = state.clone();
-        header.theme.connect_toggled(move |button| {
-            let next = if button.is_active() {
-                Theme::Dark
-            } else {
-                Theme::Light
-            };
-            *state.theme.borrow_mut() = next;
-            theme::apply(&state.provider, next);
-            button.set_label(if next == Theme::Dark {
-                "浅色"
-            } else {
-                "暗色"
-            });
-        });
-    }
-    // 刷新
-    {
-        let state = state.clone();
-        header
-            .refresh
-            .connect_clicked(move |_| load_model(state.clone()));
     }
     // 深度采集结果回到主线程
     let state_for_deep = state.clone();

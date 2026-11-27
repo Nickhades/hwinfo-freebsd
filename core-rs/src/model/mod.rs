@@ -1,5 +1,6 @@
 //! 数据模型（serde 可序列化；不依赖 collector，可独立序列化）。
 
+mod cpu;
 mod depth;
 mod device;
 mod net;
@@ -10,6 +11,7 @@ mod smbios;
 mod storage;
 mod usb;
 
+pub use cpu::{CpuCache, CpuInfo};
 pub use depth::Depth;
 pub use device::{DeviceClass, DeviceInfo};
 pub use net::{IpFamily, NetworkAddress, NetworkInterface, NetworkStats};
@@ -27,6 +29,9 @@ use serde::{Deserialize, Serialize};
 pub struct HardwareModel {
     /// 模型结构版本（与 FFI ABI 版本独立）。
     pub schema_version: u32,
+    /// CPUID 深度信息（v2.1；CPU0/物理包）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<CpuInfo>,
     /// SMBIOS 面板（主板 / BIOS / 系统 / 内存条）；CLI 中位于最前。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub smbios: Option<SmbiosInfo>,
@@ -40,7 +45,7 @@ pub struct HardwareModel {
 }
 
 impl HardwareModel {
-    pub const SCHEMA_VERSION: u32 = 1;
+    pub const SCHEMA_VERSION: u32 = 2;
 
     pub fn new(
         smbios: Option<SmbiosInfo>,
@@ -52,6 +57,7 @@ impl HardwareModel {
     ) -> Self {
         Self {
             schema_version: Self::SCHEMA_VERSION,
+            cpu: None,
             smbios,
             devices,
             sensors,
