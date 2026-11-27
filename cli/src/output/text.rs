@@ -56,6 +56,7 @@ pub fn print_stats(model: &HardwareModel) {
     println!("networks={}", model.networks.len());
     let addresses: usize = model.networks.iter().map(|net| net.addresses.len()).sum();
     println!("addresses={addresses}");
+    println!("usb_devices={}", model.usb_devices.len());
     println!(
         "deep.pci={}",
         model.devices.iter().filter(|d| d.pci.is_some()).count()
@@ -104,10 +105,12 @@ fn print_deep(model: &HardwareModel) {
                 .map(|link| format!("{} x{}", link.generation(), link.width))
                 .unwrap_or_else(|| "-".to_owned());
             println!(
-                "{name}: PCI {vendor:04x}:{device:04x} rev 0x{revision:02x} bdf {domain}:{bus}:{slot}.{func} {bars} link={link}",
+                "{name}: PCI {vendor:04x}:{device:04x} rev 0x{revision:02x} class=0x{class:06x} ({cname}) bdf {domain}:{bus}:{slot}.{func} {bars} link={link}",
                 vendor = pci.vendor_id,
                 device = pci.device_id,
                 revision = pci.revision,
+                class = pci.class_code,
+                cname = pci.class_name,
                 domain = pci.domain,
                 bus = pci.bus,
                 slot = pci.slot,
@@ -193,6 +196,26 @@ fn print_sensors(model: &HardwareModel) {
         );
     }
     println!("({} sensors)", model.sensors.len());
+}
+
+fn print_usb(model: &HardwareModel) {
+    let header = format!(
+        "{:<8} {:<7} {:<10} {:<8} {:<18} {}",
+        "BUS", "ADDR", "VID:PID", "CLASS", "SPEED", "DEVICE"
+    );
+    println!("{header}");
+    for device in &model.usb_devices {
+        println!(
+            "{:<8} {:<7} {:<10} {:<8} {:<18} {}",
+            device.bus,
+            device.address,
+            device.vendor_product(),
+            format!("{:02x}", device.class_code),
+            device.speed_name(),
+            device.display_name(),
+        );
+    }
+    println!("({} USB devices)", model.usb_devices.len());
 }
 
 fn print_networks(model: &HardwareModel) {
@@ -294,6 +317,9 @@ pub fn print(model: &HardwareModel, filter: Option<DeviceClass>, limit: usize) {
     println!();
     println!("== NETWORKS ==");
     print_networks(model);
+    println!();
+    println!("== USB ==");
+    print_usb(model);
     println!();
     println!("== DEEP (root) ==");
     print_deep(model);

@@ -46,6 +46,7 @@ impl fmt::Display for Error {
             Self::C(err) => write!(f, "C 核心错误：{err}"),
             Self::NullPointer(what) => write!(f, "C 返回空指针：{what}"),
             Self::VisitorPanicked => f.write_str("遍历回调 panic（已被捕获，未跨越 FFI 边界）"),
+            Self::NotFound(what) => write!(f, "not found: {what}"),
         }
     }
 }

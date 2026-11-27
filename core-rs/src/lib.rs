@@ -18,11 +18,12 @@ pub mod model;
 pub mod tree;
 pub mod util;
 
+pub use collector::DeviceDeep;
 pub use error::{CError, Error, ErrorCode};
 pub use model::{
     Depth, DeviceClass, DeviceInfo, HardwareModel, IpFamily, NetworkAddress, NetworkInterface,
     NetworkStats, NvmeControllerInfo, NvmeCriticalWarning, NvmeDevice, NvmeSmart, PciBar, PciInfo,
     PciLink, SensorKind, SensorReading, SmbiosBios, SmbiosBoard, SmbiosInfo, SmbiosMemory,
-    SmbiosSystem,
+    SmbiosSystem, UsbDevice,
 };
 pub use tree::{Device, DeviceTree, OwnedDevice};

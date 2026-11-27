@@ -29,6 +29,21 @@ int hwinfo_pci_read(int fd, const hwinfo_pci_bdf_t *bdf, uint16_t offset,
                     uint8_t len, uint32_t *out_value,
                     hwinfo_error_detail_t *err);
 
+/* PCI Class Code 名称表（数据表 + 查找算法分离）。 */
+struct hwinfo_pci_class_entry {
+    uint32_t code;
+    const char *name;
+};
+/* 24-bit 精确表（SubClass 名称） */
+extern const struct hwinfo_pci_class_entry hwinfo_pci_class_table[];
+extern const size_t hwinfo_pci_class_table_count;
+/* Base Class 回退表（code = base << 16） */
+extern const struct hwinfo_pci_class_entry hwinfo_pci_base_class_table[];
+extern const size_t hwinfo_pci_base_class_table_count;
+
+/* PCI Class Code → 人类可读名称（精确 24-bit → Base Class 回退）。 */
+const char *hwinfo_pci_class_name(uint32_t class_code);
+
 /* 把 BAR 原始寄存器解码为结构化描述（64-bit 高位由调用方拼）。 */
 void hwinfo_pci_decode_bar(uint32_t raw, hwinfo_pci_bar_t *bar);
 

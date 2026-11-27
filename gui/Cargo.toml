@@ -1,0 +1,15 @@
+[package]
+name = "gui"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "FreeBSD hwinfo GTK4 图形前端"
+
+[[bin]]
+name = "hwinfo-gui"
+path = "src/main.rs"
+
+[dependencies]
+core-rs = { path = "../core-rs" }
+gtk4 = { version = "0.11", features = ["v4_12"] }
+async-channel = "2"

@@ -1,5 +1,7 @@
 //! PCI 深度信息：C 解析好的 `hwinfo_pci_info_t` → 模型。
 
+use std::ffi::CStr;
+
 use core_sys::bindings;
 
 use crate::error::{check, zero_detail, Error};
@@ -26,6 +28,10 @@ pub(crate) fn info(device: &Device<'_>) -> Result<PciInfo, Error> {
             prefetchable: bar.prefetchable != 0,
         });
     }
+    // SAFETY: C 侧用 snprintf 保证 NUL 结尾，数组在本次调用期间有效。
+    let class_name = unsafe { CStr::from_ptr(raw.class_name.as_ptr()) }
+        .to_string_lossy()
+        .into_owned();
     let link = if raw.has_pcie_link != 0 {
         Some(PciLink {
             speed_code: raw.link_speed_code,
@@ -42,6 +48,8 @@ pub(crate) fn info(device: &Device<'_>) -> Result<PciInfo, Error> {
         revision: raw.revision,
         vendor_id: raw.vendor_id,
         device_id: raw.device_id,
+        class_code: raw.class_code,
+        class_name,
         bars,
         link,
     })

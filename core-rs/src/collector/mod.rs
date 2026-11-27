@@ -5,10 +5,11 @@
 pub mod net;
 pub mod sensors;
 pub mod smbios;
+pub mod usb;
 
 use crate::error::Error;
 use crate::ffi;
-use crate::model::{Depth, DeviceInfo, HardwareModel};
+use crate::model::{Depth, DeviceInfo, HardwareModel, NvmeDevice, PciInfo};
 use crate::tree::{DeviceClass, DeviceTree, OwnedDevice};
 
 /// 深度采集失败时的友好提示；返回 None 表示无提示。
@@ -30,6 +31,24 @@ fn degrade_note(err: &Error, what: &str) -> Option<String> {
 /// 深度采集（M3）只对 owned 设备操作，绝不触碰 devinfo 句柄；失败按
 /// depth_note 降级（典型：非 root），不中断整个采集。
 pub fn collect(tree: &DeviceTree) -> Result<HardwareModel, Error> {
+    collect_impl(tree, true)
+}
+
+/// 只采集基础信息（不含 PCI/NVMe 深度），供 GUI 首屏快速渲染。
+pub fn collect_base(tree: &DeviceTree) -> Result<HardwareModel, Error> {
+    collect_impl(tree, false)
+}
+
+/// 单设备深度采集结果（GUI 点击设备后懒加载）。
+#[derive(Debug, Clone, Default)]
+pub struct DeviceDeep {
+    pub pci: Option<PciInfo>,
+    pub nvme: Option<NvmeDevice>,
+    pub note: Option<String>,
+    pub depth: Depth,
+}
+
+fn collect_impl(tree: &DeviceTree, deep: bool) -> Result<HardwareModel, Error> {
     let mut owned: Vec<OwnedDevice> = Vec::new();
     let mut clone_error: Option<Error> = None;
 
@@ -53,16 +72,20 @@ pub fn collect(tree: &DeviceTree) -> Result<HardwareModel, Error> {
         devices.push(DeviceInfo::from_device(&owned_device.as_device())?);
     }
 
-    collect_deep(&owned, &mut devices);
+    if deep {
+        collect_deep(&owned, &mut devices);
+    }
 
     let sensor_readings = sensors::collect()?;
     let networks = net::collect()?;
     let smbios = smbios::collect()?;
+    let usb_devices = usb::collect()?;
     Ok(HardwareModel::new(
         smbios,
         devices,
         sensor_readings,
         networks,
+        usb_devices,
     ))
 }
 
@@ -102,4 +125,62 @@ fn collect_deep(owned: &[OwnedDevice], devices: &mut [DeviceInfo]) {
             }
         }
     }
+}
+
+/// 按设备名做一次深度采集（GUI 用；会重新遍历设备树，绝不持有跨线程句柄）。
+///
+/// 非 root 时返回的 `note` 为友好降级提示；设备不存在返回 [`Error::NotFound`]。
+pub fn collect_device_deep(name: &str) -> Result<DeviceDeep, Error> {
+    let tree = DeviceTree::new()?;
+    let mut target: Option<OwnedDevice> = None;
+    let mut clone_error: Option<Error> = None;
+
+    tree.walk(|device| {
+        let matches = device.name().is_some_and(|device_name| device_name == name);
+        if !matches {
+            return true;
+        }
+        match OwnedDevice::clone_from(device) {
+            Ok(copy) => target = Some(copy),
+            Err(err) => clone_error = Some(err),
+        }
+        false // 找到目标即停止遍历
+    })?;
+    if let Some(err) = clone_error {
+        return Err(err);
+    }
+    let owned = target.ok_or_else(|| Error::NotFound(format!("device '{name}'")))?;
+    let device = owned.as_device();
+
+    let mut result = DeviceDeep::default();
+    if device.class() != DeviceClass::Pci {
+        return Ok(result);
+    }
+    match ffi::pci::info(&device) {
+        Ok(info) => {
+            result.pci = Some(info);
+            result.depth = Depth::Full;
+        }
+        Err(err) => {
+            result.note = degrade_note(&err, "读取 PCI 配置空间");
+        }
+    }
+    let is_nvme = result
+        .pci
+        .as_ref()
+        .is_some_and(|pci| (pci.class_code >> 8) == 0x0108)
+        || name.starts_with("nvme");
+    if is_nvme {
+        match ffi::nvme::read(&device) {
+            Ok(nvme) => {
+                result.nvme = Some(nvme);
+                result.depth = Depth::Full;
+                result.note = None;
+            }
+            Err(err) => {
+                result.note = degrade_note(&err, "读取 NVMe SMART");
+            }
+        }
+    }
+    Ok(result)
 }

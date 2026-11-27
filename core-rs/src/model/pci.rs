@@ -43,6 +43,10 @@ pub struct PciInfo {
     pub revision: u8,
     pub vendor_id: u16,
     pub device_id: u16,
+    /// 24-bit PCI Class Code（如 0x030000）。
+    pub class_code: u32,
+    /// 人类可读类名（C 侧解释层；缺失时 "Unknown PCI device"）。
+    pub class_name: String,
     pub bars: Vec<PciBar>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<PciLink>,

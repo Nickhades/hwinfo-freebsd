@@ -4,4 +4,5 @@
 # 新增 crate 时同步更新本列表；C 源码由 core-sys/build.rs 的 glob 自动纳入。
 [workspace]
 resolver = "2"
-members = ["core-sys", "core-rs", "cli"]
+members = ["core-sys", "core-rs", "cli", "gui"]
+default-members = ["core-sys", "core-rs", "cli"]

@@ -89,6 +89,8 @@ pub enum Error {
     NullPointer(&'static str),
     /// 用户回调 panic：已在下层 catch，不让 panic 跨过 FFI 边界。
     VisitorPanicked,
+    /// 目标对象不存在（如按名字找不到设备）。
+    NotFound(String),
 }
 
 impl Error {

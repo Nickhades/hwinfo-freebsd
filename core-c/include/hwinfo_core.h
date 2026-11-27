@@ -217,6 +217,34 @@ hwinfo_error_t hwinfo_net_addresses_enumerate(hwinfo_net_address_t **out_items,
                                               hwinfo_error_detail_t *err);
 void hwinfo_net_addresses_free(hwinfo_net_address_t *items, size_t count);
 
+/* ================= USB：libusb20 枚举（M6，需要 root） ================= */
+
+/* 单个 USB 设备（字符串均为定长数组；无字符串时为空串，Rust 侧兜底 "Unknown USB Device"）。 */
+typedef struct {
+    uint16_t vendor_id;
+    uint16_t product_id;
+    uint8_t  bus;
+    uint8_t  address;
+    uint8_t  class_code;
+    uint8_t  subclass;
+    uint8_t  protocol;
+    uint8_t  speed; /* LIBUSB20_SPEED_* 原始值 */
+    uint8_t  _reserved[2];
+    char     manufacturer[64];
+    char     product[64];
+    char     serial[64];
+} hwinfo_usb_device_t;
+
+/*
+ * 枚举 USB 设备（libusb20，BSD-2-Clause，链接 -lusb）。
+ * 非 root 时通常返回空列表且 HWINFO_OK（权限受限设备被内核拒绝）；
+ * 成功时 *out_items 由 C 分配，必须用 hwinfo_usb_free() 释放。
+ */
+hwinfo_error_t hwinfo_usb_enumerate(hwinfo_usb_device_t **out_items,
+                                    size_t *out_count,
+                                    hwinfo_error_detail_t *err);
+void hwinfo_usb_free(hwinfo_usb_device_t *items, size_t count);
+
 /* ================= SMBIOS：kenv 摘要 + /dev/mem 全表（M5） ================= */
 
 /* Linux/Windows 之外，SMBIOS 字符串统一裁剪到定长数组，Rust 无需管理 char* 生命周期。 */
@@ -300,6 +328,9 @@ typedef struct {
     uint8_t  link_width;      /* xN */
     uint8_t  _reserved1;
     hwinfo_pci_bar_t bars[6];
+    /* 追加字段（ABI 尾部追加）：24-bit class code 与人类可读类名 */
+    uint32_t class_code;
+    char     class_name[64];
 } hwinfo_pci_info_t;
 
 /* 原始配置空间读取（1/2/4 字节，offset 支持 0x000..0xFFF 扩展空间）。 */

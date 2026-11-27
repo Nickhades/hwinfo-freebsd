@@ -7,6 +7,7 @@ mod nvme;
 mod pci;
 mod sensor;
 mod smbios;
+mod usb;
 
 pub use depth::Depth;
 pub use device::{DeviceClass, DeviceInfo};
@@ -15,6 +16,7 @@ pub use nvme::{NvmeControllerInfo, NvmeCriticalWarning, NvmeDevice, NvmeSmart};
 pub use pci::{PciBar, PciInfo, PciLink};
 pub use sensor::{SensorKind, SensorReading};
 pub use smbios::{SmbiosBios, SmbiosBoard, SmbiosInfo, SmbiosMemory, SmbiosSystem};
+pub use usb::UsbDevice;
 
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +31,8 @@ pub struct HardwareModel {
     pub devices: Vec<DeviceInfo>,
     pub sensors: Vec<SensorReading>,
     pub networks: Vec<NetworkInterface>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub usb_devices: Vec<UsbDevice>,
 }
 
 impl HardwareModel {
@@ -39,6 +43,7 @@ impl HardwareModel {
         devices: Vec<DeviceInfo>,
         sensors: Vec<SensorReading>,
         networks: Vec<NetworkInterface>,
+        usb_devices: Vec<UsbDevice>,
     ) -> Self {
         Self {
             schema_version: Self::SCHEMA_VERSION,
@@ -46,6 +51,7 @@ impl HardwareModel {
             devices,
             sensors,
             networks,
+            usb_devices,
         }
     }
 

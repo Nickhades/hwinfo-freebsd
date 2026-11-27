@@ -192,6 +192,9 @@ hwinfo_error_t hwinfo_pci_get_info(const hwinfo_device_t *dev,
         out->device_id = (uint16_t)(value >> 16);
         if (hwinfo_pci_read(fd, &bdf, 0x08, 4, &value, err) == 0) {
             out->revision = (uint8_t)(value & 0xffu);
+            out->class_code = (value >> 8) & 0x00ffffffu;
+            snprintf(out->class_name, sizeof(out->class_name), "%s",
+                     hwinfo_pci_class_name(out->class_code));
         }
     }
     /*

@@ -70,10 +70,10 @@ FreeBSD 15.2 原生硬件信息采集：C 核心碰硬件 → `hwinfo_core.h` �
 | 非 root 被拒 | `PCIOCREAD`(EPERM)、`/dev/nvme*`(0600 root:wheel)、`/dev/mem`(0640 root:kmem)、`/dev/xpt0`、libusb 枚举、CAM（以上均已经 root 侧验证可读） |
 | 链接名实测 | `-ldevinfo`、`-lgeom`、`-lusb` 可用；`-lusb20` **失败**；`-lpci` 不可用且 GPL |
 
-## 7. 当前进度（W1 + M2 + M3 + M5 已完成；M4 延后到 GUI 阶段）
+## 7. 当前进度（W1 + M2 + M3 + M5 + M6 已完成；M4 USB 已补，CAM SMART 待）
 
 ```text
-Cargo.toml                          # workspace: members = ["core-sys","core-rs","cli"]
+Cargo.toml                          # workspace: members = ["core-sys","core-rs","cli","gui"]；default-members 不含 gui
 .cargo/config.toml                  # LIBCLANG_PATH=/usr/local/llvm19/lib
 .gitignore / LICENSE(BSD-2-Clause) / README.md
 core-c/include/hwinfo_core.h        # ABI v1 定稿（设备树 + 传感器/网络数组 API）
@@ -82,18 +82,24 @@ core-c/src/common/{abi,error,str}.c
 core-c/src/tree/{walk,device,classify,classify_pci,classify_cpu,classify_usb}.c
 core-c/src/sensors/{scan,temp,fan,volt,describe}.c
 core-c/src/net/{ifaddrs,addr,stats}.c
-core-c/src/pci/{config_space,dispatch}.c        # class_table/class_lookup 待 GUI 阶段
+core-c/src/pci/{class_table,class_lookup,config_space,dispatch}.c
 core-c/src/nvme/{passthrough,identify_ctrl,identify_ns,smart,node_match}.c
+core-c/src/usb/{enumerate,descriptor}.c
 core-c/src/smbios/{entry,kenv,parse,type0_bios,type1_system,type2_board,type17_memory}.c
 core-c/vendor/smbios-parser/                    # Apache-2.0，独立编译不套 -Werror
 core-sys/{Cargo.toml,build.rs,src/lib.rs}       # cc + bindgen
-core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme,smbios}.rs,
+core-rs/src/{lib.rs, error/*, util/str.rs, ffi/{mod,sensors,net,pci,nvme,smbios,usb}.rs,
              tree/{mod,device,owned,walk}.rs,
-             model/{mod,depth,device,sensor,net,pci,nvme,smbios}.rs,
-             collector/{mod,sensors,net,smbios}.rs}
-core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke}.rs
+             model/{mod,depth,device,sensor,net,pci,nvme,smbios,usb}.rs,
+             collector/{mod,sensors,net,smbios,usb}.rs}
+core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke}.rs
 cli/src/{main.rs, output/{mod,text}.rs}
+gui/src/{main,app}.rs, window/{mod,tree_view,detail_panel}.rs,
+             theme/{mod,light,dark}.rs, icon/mod.rs, widgets/{mod,smart_bar}.rs}
+assets/icon/icon.svg
+docs/screenshots/{gui-light,gui-dark}.png
 # build.rs 实测 link 行：-l static=hwinfo_core -l devinfo -l geom -l usb
+# GUI：cargo build -p gui（gtk4 crate features=["v4_12"]，GTK 4.22 满足）
 ```
 
 W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验证（本机 FreeBSD 15.2-BETA3，ASan+UBSan 全绿）：
@@ -174,6 +180,32 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - **本机坑**：`/dev/mem` 属 `root:kmem`（0640），非 root 直接 EACCES；v3 entry 地址来自
   `hint.smbios.0.mem`，不要自己猜。
 
+### M6（GUI + PCI 类名 + USB 枚举，已完成；CAM SMART 待）
+
+- **PCI 类名**：`pci/class_table.c`（60+ 条：Base Class 回退表 + 24-bit 精确表）+ `class_lookup.c`
+  （精确 → Base 回退）；`hwinfo_pci_info_t` 尾部追加 `class_code`/`class_name[64]`。实测
+  `hostb0=Host bridge`、`vgapci0=VGA compatible controller`、`nvme0=NVM Express controller`。
+- **USB 枚举**：`usb/{enumerate,descriptor}.c` 走 libusb20（`-lusb`）；`libusb20_be_device_foreach`
+  遍历，`libusb20_dev_get_device_desc` 取 VID/PID/class，`libusb20_dev_req_string_simple_sync` 读
+  manufacturer/product/serial（需 root 打开设备，失败保持空串）。root 实测 **11 台**（3×XHCI root hub、
+  USB2.1/USB3.2 hub、Pixel 6 Pro、Integrated Camera、Bluetooth Radio、USB GAMING MOUSE、ITE、U 盘），
+  非 hub 设备 VID/PID 非零；非 root 返回空列表且 `HWINFO_OK`，Rust 侧兜底 “Unknown USB Device”。
+- **GTK4 GUI**（`gui/`，零 unsafe）：左侧 `gtk::ColumnView` + `gio::ListStore<BoxedAnyObject>`
+  虚拟化渲染 343 设备 + 11 USB；右侧详情按需重建。首屏只跑 `collector::collect_base()`，
+  选中 PCI 设备后后台线程 `collect_device_deep(name)`（重新 walk + clone，绝不跨线程持有 devinfo 句柄），
+  经 `async-channel` 回主线程更新；`DeviceDeep.note` 显示为黄色降级条。
+- **双主题**：`theme/{light,dark}.rs` 输出 `@define-color` 变量 + 公共选择器，`CssProvider` 运行时整体
+  替换；`HWINFO_THEME=dark` 可强制暗色启动。**坑**：本机 XSettings 是 Pop-dark，必须同时
+  `GtkSettings:gtk-theme-name="Adwaita"` + `gtk-application-prefer-dark-theme`，否则 ColumnView/
+  HeaderBar 会混用系统暗色主题（已修并截图验证）。
+- **图标/刷新/状态栏**：`assets/icon/icon.svg` 经 `gdk::Texture::from_bytes` 加载（gdk-pixbuf SVG
+  loader 可用），失败回退标准图标；刷新按钮后台重采；状态栏显示设备/传感器/网络/USB/SMBIOS/降级状态。
+- **坑**：GtkApplication 是 D-Bus 单实例，第二次启动只会激活旧窗口——测试/截图前必须 `pkill hwinfo-gui`。
+- 截图：`docs/screenshots/gui-light.png`、`gui-dark.png`（xwd 抓窗口 + Python 转 PNG，含 3 字节
+  colormap 偏移/4 字节 stride 处理）。
+- **测试**：`m6_smoke` 3 项（PCI 类名、USB root/非 root、懒加载 deep + NotFound）；全仓 **23 项全绿**
+  （非 root），root 侧 m6_smoke 3/3；fmt/clippy（含 gui）通过。
+
 ### root 验收实测（2026-11-27，`sudo -n`）
 
 - **NVMe**：`nvmecontrol identify nvme0` OK（SAMSUNG MZVLB512HBJQ-000L2 / FW 3L1QEXF7 / NVMe 1.3.0）；
@@ -196,6 +228,7 @@ C1 `-lusb20`→`-lusb`；C2 删 libpci 改 `/dev/pci` ioctl；C3 GTK4 LGPL-2.1+ 
 1. **C4**：vendored `smbios-parser`（brunexgeek/smbios-parser，Apache-2.0）需验证支持 **SMBIOS 3.x 64-bit entry point**；非 root 走 kenv 摘要、全表走 `/dev/mem`(root)。
 2. ~~C10 root 验收~~ **已解除**（免密 sudo），验收数据见 §7；M3+ 可直接用 `sudo -n` 跑。
 3. ~~git init + LICENSE~~ **已完成**：main 分支首个提交；LICENSE = BSD-2-Clause；workspace 根沿用当前目录（SSOT 的 `hwinfo-freebsd/` 视为图示名）。
-4. **M5 已完成**（SMBIOS，测试累计 20 项全绿，见 §7）。按用户决策 **M4 USB 延后**到 GUI 阶段
-   （与热插拔刷新一起做）；下一步 **M6 GUI（GTK4 双主题）**，顺带补
-   `pci/class_table.c`/`class_lookup.c`（人类可读类名）与 M4 的 USB+CAM。
+4. **M6 已完成**（GUI + PCI 类名 + USB，测试累计 23 项全绿，见 §7）。剩余待补：
+   **CAM SMART**（`storage/cam_smart.c`，root ioctl，可与 CAM 拓扑一起）、
+   `usb/match.c`（libusb20 枚举与 libdevinfo 节点 VID/PID 交叉匹配）、
+   GUI 的 `widgets/{sensor_card,pci_badge}.rs` 细化与 USB 热插拔刷新。
