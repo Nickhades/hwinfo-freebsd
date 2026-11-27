@@ -215,7 +215,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "cli"
-version = "3.5.0"
+version = "5.0.0"
 dependencies = [
  "clap",
  "core-rs",
@@ -239,7 +239,7 @@ dependencies = [
 
 [[package]]
 name = "core-rs"
-version = "3.5.0"
+version = "5.0.0"
 dependencies = [
  "core-sys",
  "raw-cpuid",
@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "core-sys"
-version = "3.5.0"
+version = "5.0.0"
 dependencies = [
  "bindgen",
  "cc",
@@ -620,7 +620,7 @@ dependencies = [
 
 [[package]]
 name = "gui"
-version = "3.5.0"
+version = "5.0.0"
 dependencies = [
  "async-channel",
  "core-rs",

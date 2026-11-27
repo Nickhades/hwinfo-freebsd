@@ -1,6 +1,6 @@
 [package]
 name = "core-rs"
-version = "3.5.0"
+version = "5.0.0"
 edition = "2021"
 publish = false
 description = "FreeBSD hwinfo 安全 Rust 封装层（唯一信任边界之上）"
