@@ -5,8 +5,9 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use core_rs::model::{GpuInfo, HardwareModel, SensorKind, SensorReading};
+use core_rs::model::{BatteryInfo, GpuInfo, HardwareModel, SensorKind, SensorReading};
 
+use super::battery_trend::BatteryTrend;
 use super::detail_common::{clear, section};
 use super::gpu_card::GpuCard;
 use super::sensor_bars::{self, BarRow};
@@ -23,6 +24,7 @@ pub struct SensorPage {
     bars: Vec<BarRow>,
     rows: Vec<SensorRow>,
     gpu: Option<GpuCard>,
+    battery: Option<BatteryTrend>,
 }
 
 /// 构建传感器页。
@@ -45,6 +47,10 @@ pub fn build_page(container: &gtk::Box, model: &HardwareModel) -> SensorPage {
         .gpu
         .as_ref()
         .map(|gpu| super::gpu_card::sensor_card(container, gpu));
+    let battery = model
+        .battery
+        .as_ref()
+        .map(|battery| super::battery_trend::build(container, battery));
     let chart = sensor_chart::build(container, sensors, model.gpu.as_ref());
     container.append(&section("风扇 / 频率"));
     let bars = sensor_bars::build(container, sensors);
@@ -100,12 +106,21 @@ pub fn build_page(container: &gtk::Box, model: &HardwareModel) -> SensorPage {
         bars,
         rows,
         gpu,
+        battery,
     }
 }
 
-pub fn update(page: &SensorPage, sensors: &[SensorReading], gpu: Option<&GpuInfo>) {
+pub fn update(
+    page: &SensorPage,
+    sensors: &[SensorReading],
+    gpu: Option<&GpuInfo>,
+    battery: Option<&BatteryInfo>,
+) {
     if let (Some(card), Some(gpu)) = (&page.gpu, gpu) {
         card.update(gpu);
+    }
+    if let (Some(card), Some(battery)) = (&page.battery, battery) {
+        card.update(battery);
     }
     if let Some(chart) = &page.chart {
         chart.update(sensors, gpu);

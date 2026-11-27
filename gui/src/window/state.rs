@@ -43,9 +43,10 @@ impl AppState {
     /// 1s 实时刷新：传感器页 Sparkline、概览温度卡、设备页总览卡片。
     pub(super) fn update_live_sensors(&self, sensors: &[SensorReading]) {
         let gpu = collector::gpu::collect(&self.model.borrow().devices);
+        let battery = collector::battery::collect();
         self.rows.update_gpu_badge(gpu.as_ref());
         if let Some(page) = self.sensor_page.borrow().as_ref() {
-            sensor_page::update(page, sensors, gpu.as_ref());
+            sensor_page::update(page, sensors, gpu.as_ref(), battery.as_ref());
         }
 
         if let Some(card) = self.temp_card.borrow().as_ref() {

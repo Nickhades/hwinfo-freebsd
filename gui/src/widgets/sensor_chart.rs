@@ -74,7 +74,7 @@ pub fn build(
     let card = gtk::Box::new(gtk::Orientation::Vertical, 8);
     card.add_css_class("card");
     let heading = gtk::Label::new(Some(if gpu_index.is_some() {
-        "CPU 核心 + GPU 温度 · 最近 60 秒"
+        "CPU 核心 + AMD GPU 温度 · 最近 60 秒"
     } else {
         "CPU 核心温度 · 最近 60 秒"
     }));
@@ -112,7 +112,7 @@ pub fn build(
     if let (Some(_index), Some(_gpu)) = (gpu_index, gpu) {
         let label = gtk::Label::new(None);
         label.set_markup(&format!(
-            "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> GPU {:.1}°C",
+            "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> AMD GPU {:.1}°C",
             (GPU_COLOR.0 * 255.0) as u8,
             (GPU_COLOR.1 * 255.0) as u8,
             (GPU_COLOR.2 * 255.0) as u8,
@@ -142,7 +142,7 @@ impl ChartPanel {
             self.chart.push(index, f64::from(temp));
             if let Some(item) = &self.gpu_legend {
                 item.label.set_markup(&format!(
-                    "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> GPU {temp:.1}°C",
+                    "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> AMD GPU {temp:.1}°C",
                     (GPU_COLOR.0 * 255.0) as u8,
                     (GPU_COLOR.1 * 255.0) as u8,
                     (GPU_COLOR.2 * 255.0) as u8,

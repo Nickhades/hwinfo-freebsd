@@ -32,7 +32,8 @@ pub(crate) fn read() -> Result<Option<GpuInfo>, Error> {
         temp_c: (raw.has_temp != 0).then_some(raw.temp_millicelsius as f32 / 1000.0),
         load_pct: (raw.has_load != 0).then_some(raw.load_pct),
         vram_total_mb: (raw.has_vram != 0).then_some(raw.vram_total_bytes / (1024 * 1024)),
-        vram_used_mb: (raw.has_vram != 0).then_some(raw.vram_used_bytes / (1024 * 1024)),
+        vram_used_mb: (raw.has_vram != 0)
+            .then_some(raw.vram_used_bytes.min(raw.vram_total_bytes) / (1024 * 1024)),
         sclk_mhz: (raw.has_sclk != 0).then_some(raw.sclk_mhz),
         mclk_mhz: (raw.has_mclk != 0).then_some(raw.mclk_mhz),
         device_name: text(&raw.device_name),

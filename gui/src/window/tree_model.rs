@@ -170,19 +170,19 @@ fn build_visible(
         return Vec::new();
     }
     let mut row = device_row(index, device);
-    if let Some(gpu) = &model.gpu {
-        let is_gpu_device = gpu.device_name.as_deref() == device.name.as_deref();
-        if is_gpu_device {
-            let temp = gpu
-                .temp_c
-                .map(|value| format!("{value:.0}°C"))
-                .unwrap_or_else(|| "-".to_owned());
-            let load = gpu
-                .load_pct
-                .map(|value| format!("{value}%"))
-                .unwrap_or_else(|| "-".to_owned());
-            row.subtitle = format!("[{temp} | {load}] · {}", row.subtitle);
+    for gpu in [model.gpu.as_ref(), model.nvidia.as_ref()]
+        .into_iter()
+        .flatten()
+    {
+        if gpu.device_name.as_deref() != device.name.as_deref() {
+            continue;
         }
+        let badge = if let (Some(temp), Some(load)) = (gpu.temp_c, gpu.load_pct) {
+            format!("[{temp:.0}°C | {load}%]")
+        } else {
+            "[传感器不可用]".to_owned()
+        };
+        row.subtitle = format!("{badge} · {}", row.subtitle);
     }
     if !child_rows.is_empty() {
         row.subtitle = format!("{} · {} 个子设备", row.subtitle, child_rows.len());

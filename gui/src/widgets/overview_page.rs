@@ -106,6 +106,9 @@ pub fn build(container: &gtk::Box, model: &HardwareModel) -> OverviewPage {
     if let Some(gpu) = &model.gpu {
         grid.attach(&gpu_card::build(gpu), 1, 2, 1, 1);
     }
+    if let Some(nvidia) = &model.nvidia {
+        grid.attach(&gpu_card::build_nvidia(nvidia), 2, 2, 1, 1);
+    }
     container.append(&grid);
 
     let lower = gtk::Box::new(gtk::Orientation::Horizontal, 10);

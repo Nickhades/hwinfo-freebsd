@@ -1,6 +1,7 @@
 //! 自定义控件。
 
 pub mod battery_card;
+pub mod battery_trend;
 pub mod detail_common;
 pub mod detail_cpu;
 pub mod detail_cpu_group;

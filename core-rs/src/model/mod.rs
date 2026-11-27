@@ -39,9 +39,12 @@ pub struct HardwareModel {
     /// ACPI 电池（v3.5；笔记本无电池时 None）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub battery: Option<BatteryInfo>,
-    /// GPU 实时传感器（v3.5；当前 AMDGPU）。
+    /// AMDGPU 实时传感器（v3.5）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gpu: Option<GpuInfo>,
+    /// NVIDIA 传感器（v3.5；无驱动时仅占位，不伪造数值）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nvidia: Option<GpuInfo>,
     /// SMBIOS 面板（主板 / BIOS / 系统 / 内存条）；CLI 中位于最前。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub smbios: Option<SmbiosInfo>,
@@ -70,6 +73,7 @@ impl HardwareModel {
             cpu: None,
             battery: None,
             gpu: None,
+            nvidia: None,
             smbios,
             devices,
             sensors,

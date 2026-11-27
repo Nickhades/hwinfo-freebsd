@@ -104,13 +104,13 @@ gui/src/{main,app}.rs,
              report.rs, window/{mod,tabs,cpu_group,detail_panel,device_list,device_rows,
                      row_context,devd,wire,status_bar,state,header,timers}.rs,
              theme/{mod,light,dark}.rs, icon/mod.rs,
-             widgets/{mod,battery_card,gpu_card,smart_bar,sensor_card,multi_chart,
+             widgets/{mod,battery_card,battery_trend,gpu_card,smart_bar,sensor_card,multi_chart,
                       sensor_chart,sensor_bars,metric_card,distribution,system_info_card,
                       nvme_health,overview_page,sensor_page,storage_page,storage_protocol,
                       detail_common,detail_cpu,detail_cpu_group,detail_device,
                       detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend}.png
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
@@ -410,12 +410,16 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   实测 39–44°C、负载 0–29%、VRAM 约 426MB。概览/传感器页实时卡，树行 `[°C | %]` 徽标。
 - **构建降级**：build.rs 用 pkg-config 探测 `libdrm_amdgpu`，有则链接/编译真实查询；
   CI 无库时 C stub 返回 present=0，CLI/GUI 不崩、GPU 卡隐藏。新增 `m8_smoke` 边界测试。
-- **NVIDIA**：未实现 `/dev/nvidiactl`，UI 不显示假数据；后续可单独加探测。
+- **NVIDIA**：先查 `dev.nvidia.*`/`/dev/nvidiactl`，再以 700ms 严格超时执行
+  `nvidia-smi --query-gpu=...`；本机无驱动/无命令，返回 `vendor=NVIDIA` 占位 +
+  “传感器不可用”说明，UI 不显示假温度。
 - **实时联动**：`RowsView` 维护 `tree_id → (ListStore, position)`；定时器只对 GPU 行做
   `splice` 替换 `RowData`，不重建 TreeListModel；实测展开 `pcib0/pcib5` 持续 8s 未塌陷。
-  60s 图把 GPU 温度作为独立紫色序列（缺失不画线、不喂 0），图例固定 GPU 项。
+  60s 图把 AMD GPU 温度作为独立紫色序列（缺失不画线、不喂 0），图例固定 GPU 项。
+- **电池趋势**：`battery_trend.rs` 保存 300 个 1s 采样（5 分钟电量折线），
+  传感器页实时更新；状态显示电量/循环/功耗/充放电。
 - **验证**：28 项测试、fmt/clippy 全绿；截图 `gui-v35-overview.png`、`gui-v35-sensors.png`、
-  `gui-v35-tree.png`。
+  `gui-v35-tree.png`、`gui-v35-nvidia.png`、`gui-v35-battery-trend.png`。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 

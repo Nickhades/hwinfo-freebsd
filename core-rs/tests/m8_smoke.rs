@@ -21,6 +21,12 @@ fn battery_and_gpu_are_sane_if_present() {
         let capacity = battery.capacity_percent.expect("present 电池应有电量");
         assert!((0.0..=150.0).contains(&capacity), "电量异常: {capacity}");
     }
+    if let Some(nvidia) = &model.nvidia {
+        assert_eq!(nvidia.vendor, "NVIDIA");
+        if nvidia.temp_c.is_none() {
+            assert!(nvidia.note.is_some(), "无 NVIDIA 传感器时必须给出降级说明");
+        }
+    }
     if let Some(gpu) = &model.gpu {
         assert!(!gpu.vendor.is_empty());
         if let Some(temp) = gpu.temp_c {

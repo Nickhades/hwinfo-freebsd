@@ -89,6 +89,7 @@ fn collect_impl(tree: &DeviceTree, deep: bool) -> Result<HardwareModel, Error> {
     let cpu_info = cpu::collect();
     let battery = battery::collect();
     let gpu = gpu::collect(&devices);
+    let nvidia = gpu::collect_nvidia(&devices);
     let mut model = HardwareModel::new(
         smbios,
         devices,
@@ -100,6 +101,7 @@ fn collect_impl(tree: &DeviceTree, deep: bool) -> Result<HardwareModel, Error> {
     model.cpu = cpu_info;
     model.battery = battery;
     model.gpu = gpu;
+    model.nvidia = nvidia;
     Ok(model)
 }
 

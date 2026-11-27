@@ -71,7 +71,10 @@ pub fn text(model: &HardwareModel) -> String {
         out.push('\n');
     }
 
-    if let Some(gpu) = &model.gpu {
+    for gpu in [model.gpu.as_ref(), model.nvidia.as_ref()]
+        .into_iter()
+        .flatten()
+    {
         out.push_str("[GPU]\n");
         out.push_str(&format!("{} ({})\n", gpu.name, gpu.vendor));
         out.push_str(&format!(

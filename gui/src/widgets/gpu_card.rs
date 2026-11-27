@@ -103,3 +103,35 @@ impl GpuCard {
         ));
     }
 }
+
+/// NVIDIA 占位/实时卡；无传感器时明确显示不可用，不显示 0°C。
+pub fn build_nvidia(gpu: &GpuInfo) -> gtk::Box {
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    card.add_css_class("card");
+    card.set_hexpand(true);
+    let title = gtk::Label::new(Some("NVIDIA GPU"));
+    title.set_xalign(0.0);
+    title.add_css_class("metric-title");
+    card.append(&title);
+    let value = gtk::Label::new(Some(
+        &gpu.temp_c
+            .map(|value| format!("{value:.1} °C"))
+            .unwrap_or_else(|| "传感器不可用".to_owned()),
+    ));
+    value.set_xalign(0.0);
+    value.add_css_class("metric-value");
+    if gpu.temp_c.is_none() {
+        value.add_css_class("muted");
+    }
+    card.append(&value);
+    let detail = gtk::Label::new(Some(
+        gpu.note
+            .as_deref()
+            .unwrap_or("nvidia-smi 已读取；负载/显存见详情"),
+    ));
+    detail.set_xalign(0.0);
+    detail.set_wrap(true);
+    detail.add_css_class("muted");
+    card.append(&detail);
+    card
+}
