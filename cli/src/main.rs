@@ -7,11 +7,16 @@ use std::process::ExitCode;
 
 use clap::{Parser, ValueEnum};
 use core_rs::collector;
+use core_rs::i18n::{self, Lang};
 use core_rs::model::DeviceClass;
 use core_rs::tree::DeviceTree;
 
 #[derive(Debug, Parser)]
-#[command(name = "hwinfo", version, about = "FreeBSD 硬件信息采集（W1：设备树）")]
+#[command(
+    name = "hwinfo",
+    version,
+    about = "FreeBSD hardware information / 硬件信息采集"
+)]
 struct Args {
     /// 输出格式
     #[arg(long, value_enum, default_value_t = Format::Text)]
@@ -28,6 +33,18 @@ struct Args {
     /// 导出报告到文件（.json = 完整 JSON，.txt = HWiNFO 风格文本）
     #[arg(long, value_name = "PATH")]
     export: Option<PathBuf>,
+    /// 语言：zh / en（默认读 HWINFO_LANG，否则中文）
+    #[arg(long, value_enum)]
+    lang: Option<CliLang>,
+    /// 禁用 ANSI 颜色
+    #[arg(long)]
+    no_color: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum CliLang {
+    Zh,
+    En,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -61,6 +78,13 @@ impl ClassFilter {
 
 fn main() -> ExitCode {
     let args = Args::parse();
+    i18n::init_from_env();
+    if let Some(lang) = args.lang {
+        i18n::set_lang(match lang {
+            CliLang::Zh => Lang::Zh,
+            CliLang::En => Lang::En,
+        });
+    }
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
@@ -88,11 +112,14 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if args.stats {
-        output::text::print_stats(&model);
+        output::stats::print_stats(&model);
         return Ok(());
     }
     match args.format {
-        Format::Text => output::text::print(&model, args.class.as_class(), args.limit),
+        Format::Text => {
+            let style = output::style::Style::detect(args.no_color);
+            output::dashboard::print(&model, args.class.as_class(), args.limit, style);
+        }
         Format::Json => println!("{}", serde_json::to_string_pretty(&model)?),
     }
     Ok(())

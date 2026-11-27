@@ -7,6 +7,7 @@ use gtk4 as gtk;
 
 use std::collections::HashSet;
 
+use core_rs::i18n::tr;
 use core_rs::model::{DeviceClass, HardwareModel, SensorKind};
 
 use super::battery_card;
@@ -29,17 +30,19 @@ pub fn build(
     pinned: &HashSet<String>,
 ) -> OverviewPage {
     clear(container);
-    container.append(&title("系统概览"));
+    container.append(&title(tr("系统概览", "System overview")));
 
     let subtitle = gtk::Label::new(Some(&format!(
-        "{} {} · {} 设备 · {} 传感器",
+        "{} {} · {} {} · {} {}",
         opt(&model
             .smbios
             .as_ref()
             .and_then(|s| s.system.manufacturer.clone())),
         opt(&model.smbios.as_ref().and_then(|s| s.system.product.clone())),
         model.len(),
+        tr("设备", "devices"),
         model.sensors.len(),
+        tr("传感器", "sensors"),
     )));
     subtitle.set_xalign(0.0);
     subtitle.add_css_class("subtitle");
@@ -58,7 +61,7 @@ pub fn build(
 
     // CPU 温度：取所有温度读数的最大值；定时器会持续更新。
     let temp = max_temperature(model);
-    let temp_card = MetricCard::new("CPU 温度", "°C");
+    let temp_card = MetricCard::new(tr("CPU 温度", "CPU temperature"), "°C");
     if let Some(value) = temp {
         temp_card.set_value(&format!("{value:.1}"));
         temp_card.set_status(temp_status(value));
@@ -68,9 +71,9 @@ pub fn build(
     // 内存：SMBIOS Type 17 已安装容量；缺失时显示 —。
     let installed_memory = memory_bytes(model);
     let memory_card = MetricCard::new(
-        "已安装内存",
+        tr("已安装内存", "Installed memory"),
         if installed_memory == 0 {
-            "需 root"
+            tr("需 root", "root required")
         } else {
             ""
         },
@@ -85,23 +88,23 @@ pub fn build(
 
     // 存储：NVMe 已用寿命（有 NVMe SMART 时），否则显示磁盘数。
     let (storage_value, storage_unit, storage_status) = storage_metric(model);
-    let storage_card = MetricCard::new("存储健康", storage_unit);
+    let storage_card = MetricCard::new(tr("存储健康", "Storage health"), storage_unit);
     storage_card.set_value(&storage_value);
     storage_card.set_status(storage_status);
     grid.attach(&storage_card.widget(), 2, 0, 1, 1);
 
-    let network_card = MetricCard::new("网络接口", "个（UP）");
+    let network_card = MetricCard::new(tr("网络接口", "Network interfaces"), tr("个（UP）", "up"));
     network_card.set_value(&format!(
         "{}",
         model.networks.iter().filter(|net| net.up).count()
     ));
     grid.attach(&network_card.widget(), 0, 1, 1, 1);
 
-    let device_card = MetricCard::new("设备节点", "个");
+    let device_card = MetricCard::new(tr("设备节点", "Device nodes"), tr("个", ""));
     device_card.set_value(&format!("{}", model.len()));
     grid.attach(&device_card.widget(), 1, 1, 1, 1);
 
-    let pci_card = MetricCard::new("PCI / USB", "个");
+    let pci_card = MetricCard::new(tr("PCI / USB", "PCI / USB"), tr("个", ""));
     pci_card.set_value(&format!(
         "{} / {}",
         model.count(DeviceClass::Pci),
@@ -126,7 +129,7 @@ pub fn build(
     let system = gtk::Box::new(gtk::Orientation::Vertical, 6);
     system.set_hexpand(true);
     system.set_valign(gtk::Align::Start);
-    system.append(&section("系统信息"));
+    system.append(&section(tr("系统信息", "System information")));
     system.append(&system_info_card::build(model));
     lower.append(&system);
     lower.append(&distribution::card(model));
@@ -172,8 +175,16 @@ fn storage_metric(model: &HardwareModel) -> (String, &'static str, &'static str)
         .map(|nvme| nvme.smart.percentage_used)
         .max();
     match used {
-        Some(used) => (format!("{used}"), "%（已用寿命）", smart_status(used)),
-        None => (format!("{}", model.storage.len()), "块磁盘", ""),
+        Some(used) => (
+            format!("{used}"),
+            tr("%（已用寿命）", "% wear"),
+            smart_status(used),
+        ),
+        None => (
+            format!("{}", model.storage.len()),
+            tr("块磁盘", "disks"),
+            "",
+        ),
     }
 }
 

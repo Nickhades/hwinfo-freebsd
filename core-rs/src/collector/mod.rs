@@ -13,15 +13,28 @@ pub mod usb;
 
 use crate::error::Error;
 use crate::ffi;
+use crate::i18n::tr;
 use crate::model::{Depth, DeviceInfo, HardwareModel, NvmeDevice, PciInfo};
 use crate::tree::{DeviceClass, DeviceTree, OwnedDevice};
 
 /// 深度采集失败时的友好提示；返回 None 表示无提示。
-fn degrade_note(err: &Error, what: &str) -> Option<String> {
+fn degrade_note(err: &Error, zh_what: &'static str, en_what: &'static str) -> Option<String> {
+    let what = tr(zh_what, en_what);
     if err.is_perm() {
-        Some(format!("{what}需要 root 权限（sudo 运行时可见）"))
+        Some(format!(
+            "{} {}",
+            what,
+            tr(
+                "需要 root 权限（sudo 运行时可见）",
+                "requires root (run with sudo)"
+            )
+        ))
     } else {
-        Some(format!("{what}深度采集失败"))
+        Some(format!(
+            "{} {}",
+            what,
+            tr("深度采集失败", "deep collection failed")
+        ))
     }
 }
 
@@ -119,7 +132,8 @@ fn collect_deep(owned: &[OwnedDevice], devices: &mut [DeviceInfo]) {
                 devices[index].depth = Depth::Full;
             }
             Err(err) => {
-                devices[index].depth_note = degrade_note(&err, "读取 PCI 配置空间");
+                devices[index].depth_note =
+                    degrade_note(&err, "读取 PCI 配置空间", "reading PCI config space");
             }
         }
 
@@ -137,7 +151,8 @@ fn collect_deep(owned: &[OwnedDevice], devices: &mut [DeviceInfo]) {
                 devices[index].depth_note = None;
             }
             Err(err) => {
-                devices[index].depth_note = degrade_note(&err, "读取 NVMe SMART");
+                devices[index].depth_note =
+                    degrade_note(&err, "读取 NVMe SMART", "reading NVMe SMART");
             }
         }
     }
@@ -178,7 +193,7 @@ pub fn collect_device_deep(name: &str) -> Result<DeviceDeep, Error> {
             result.depth = Depth::Full;
         }
         Err(err) => {
-            result.note = degrade_note(&err, "读取 PCI 配置空间");
+            result.note = degrade_note(&err, "读取 PCI 配置空间", "reading PCI config space");
         }
     }
     let is_nvme = result
@@ -194,7 +209,7 @@ pub fn collect_device_deep(name: &str) -> Result<DeviceDeep, Error> {
                 result.note = None;
             }
             Err(err) => {
-                result.note = degrade_note(&err, "读取 NVMe SMART");
+                result.note = degrade_note(&err, "读取 NVMe SMART", "reading NVMe SMART");
             }
         }
     }

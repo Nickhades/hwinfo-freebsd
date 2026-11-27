@@ -3,6 +3,7 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use core_rs::i18n::tr;
 use core_rs::model::BatteryInfo;
 
 pub fn build(battery: &BatteryInfo) -> gtk::Box {
@@ -10,7 +11,7 @@ pub fn build(battery: &BatteryInfo) -> gtk::Box {
     card.add_css_class("card");
     card.set_hexpand(true);
 
-    let title = gtk::Label::new(Some("电池健康"));
+    let title = gtk::Label::new(Some(tr("电池健康", "Battery health")));
     title.set_xalign(0.0);
     title.add_css_class("metric-title");
     card.append(&title);
@@ -31,13 +32,14 @@ pub fn build(battery: &BatteryInfo) -> gtk::Box {
 
     let cycles = battery
         .cycle_count
-        .map(|cycles| format!("{cycles} 次循环"))
-        .unwrap_or_else(|| "循环次数未知".to_owned());
+        .map(|cycles| format!("{cycles} {}", tr("次循环", "cycles")))
+        .unwrap_or_else(|| tr("循环次数未知", "cycles unknown").to_owned());
     let capacity = battery.capacity_percent.unwrap_or(0.0);
     let detail = gtk::Label::new(Some(&format!(
-        "{cycles} · 电量 {capacity:.0}%{}",
+        "{cycles} · {} {capacity:.0}%{}",
+        tr("电量", "charge"),
         if battery.charging {
-            " · 充电中"
+            tr(" · 充电中", " · charging")
         } else {
             ""
         }
@@ -48,7 +50,7 @@ pub fn build(battery: &BatteryInfo) -> gtk::Box {
     card.append(&detail);
 
     if capacity < 20.0 && !battery.charging {
-        let warning = gtk::Label::new(Some("电量低，请连接电源"));
+        let warning = gtk::Label::new(Some(tr("电量低，请连接电源", "Battery low, connect power")));
         warning.set_xalign(0.0);
         warning.add_css_class("warn");
         card.append(&warning);

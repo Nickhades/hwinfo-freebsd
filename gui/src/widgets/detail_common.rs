@@ -3,6 +3,8 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use core_rs::i18n;
+
 /// 清空容器全部子控件（重建详情页前调用）。
 pub fn clear(container: &gtk::Box) {
     while let Some(child) = container.first_child() {
@@ -12,7 +14,7 @@ pub fn clear(container: &gtk::Box) {
 
 /// 面板大标题。
 pub fn title(text: &str) -> gtk::Label {
-    let label = gtk::Label::new(Some(text));
+    let label = gtk::Label::new(Some(&i18n::text(text)));
     label.set_xalign(0.0);
     label.set_wrap(true);
     label.add_css_class("title");
@@ -56,7 +58,7 @@ pub fn warn(container: &gtk::Box, text: &str) {
 
 /// 灰色降级提示（无数据 / 需要 root 等），只用文字，不弹对话框。
 pub fn muted(container: &gtk::Box, text: &str) {
-    let label = gtk::Label::new(Some(text));
+    let label = gtk::Label::new(Some(&i18n::text(text)));
     label.set_xalign(0.0);
     label.set_wrap(true);
     label.add_css_class("muted");
@@ -101,7 +103,7 @@ pub fn field_grid(columns: i32) -> gtk::Grid {
 /// 网格单元：浅灰 key + 可选择 value；colspan 允许长字段跨列。
 pub fn grid_cell(grid: &gtk::Grid, key: &str, value: &str, column: i32, row: i32, colspan: i32) {
     let cell = gtk::Box::new(gtk::Orientation::Vertical, 1);
-    let key_label = gtk::Label::new(Some(key));
+    let key_label = gtk::Label::new(Some(&i18n::text(key)));
     key_label.set_xalign(0.0);
     key_label.add_css_class("field-name");
     let value_label = gtk::Label::new(Some(value));

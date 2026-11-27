@@ -12,6 +12,7 @@ use std::time::Instant;
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use core_rs::i18n::{self, Lang};
 use core_rs::model::HardwareModel;
 use core_rs::DeviceDeep;
 
@@ -83,6 +84,13 @@ pub struct AppState {
 pub fn build(app: &gtk::Application) {
     let initial_theme = theme::initial();
     let config = config::load();
+    if std::env::var("HWINFO_LANG").is_err() {
+        i18n::set_lang(if config.lang == "en" {
+            Lang::En
+        } else {
+            Lang::Zh
+        });
+    }
     let provider = theme::install(initial_theme);
     let window = gtk::ApplicationWindow::builder()
         .application(app)

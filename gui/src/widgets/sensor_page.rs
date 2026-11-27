@@ -7,6 +7,7 @@ use gtk4 as gtk;
 
 use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
+use core_rs::i18n::tr;
 use core_rs::model::{BatteryInfo, GpuInfo, HardwareModel, SensorKind, SensorReading};
 
 use super::battery_trend::BatteryTrend;
@@ -37,13 +38,19 @@ pub fn build_page(
 ) -> SensorPage {
     let sensors = &model.sensors;
     clear(container);
-    let title = gtk::Label::new(Some(&format!("传感器实时读数 · {} 项", sensors.len())));
+    let title = gtk::Label::new(Some(&format!(
+        "{} · {} {}",
+        tr("传感器实时读数", "Live sensors"),
+        sensors.len(),
+        tr("项", "items")
+    )));
     title.set_xalign(0.0);
     title.add_css_class("title");
     container.append(&title);
-    let hint = gtk::Label::new(Some(
+    let hint = gtk::Label::new(Some(tr(
         "1s 采样 · CPU 核心温度叠图 · 风扇/频率长条为相对观测峰值，标签为绝对值",
-    ));
+        "1s sampling · CPU core temperature overlay · fan/frequency bars are relative to observed peak",
+    )));
     hint.set_xalign(0.0);
     hint.set_wrap(true);
     hint.add_css_class("subtitle");
@@ -58,7 +65,7 @@ pub fn build_page(
         .as_ref()
         .map(|battery| super::battery_trend::build(container, battery));
     let chart = sensor_chart::build(container, sensors, model.gpu.as_ref());
-    container.append(&section("风扇 / 频率"));
+    container.append(&section(tr("风扇 / 频率", "Fans / frequency")));
     let bars = sensor_bars::build(container, sensors);
 
     let cpu_cores: Vec<&SensorReading> = sensors
@@ -79,7 +86,7 @@ pub fn build_page(
 
     let mut rows = Vec::with_capacity(others.len());
     if !others.is_empty() {
-        container.append(&section("其他传感器"));
+        container.append(&section(tr("其他传感器", "Other sensors")));
         let grid = gtk::Grid::builder()
             .column_spacing(18)
             .row_spacing(4)

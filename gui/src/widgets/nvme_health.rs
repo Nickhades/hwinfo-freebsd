@@ -4,6 +4,7 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use core_rs::i18n::tr;
 use core_rs::model::{DeviceInfo, HardwareModel, NvmeDevice};
 
 /// 磁盘名尾部的数字（`nda0` → `0`），用于关联 `nvme0` 控制器。
@@ -41,7 +42,8 @@ pub fn inline_block(card: &gtk::Box, nvme: &NvmeDevice) {
     let bar = gtk::ProgressBar::new();
     bar.set_fraction(f64::from(used) / 100.0);
     bar.set_tooltip_text(Some(&format!(
-        "NVMe 已用寿命 {used}%：≤5% 绿 / ≤20% 黄 / >20% 红"
+        "{} {used}%: ≤5% green / ≤20% yellow / >20% red",
+        tr("NVMe 已用寿命", "NVMe wear")
     )));
     bar.add_css_class(if used <= 5 {
         "bar-good"
@@ -53,19 +55,25 @@ pub fn inline_block(card: &gtk::Box, nvme: &NvmeDevice) {
     card.append(&bar);
 
     let health = if nvme.smart.critical_warning.any() {
-        "告警"
+        tr("告警", "warning")
     } else {
-        "正常"
+        tr("正常", "normal")
     };
     let status = gtk::Label::new(Some(&format!(
-        "NVMe 已用寿命 {used}% · 温度 {:.1} °C · 可用备用 {}% · 健康：{health}",
-        nvme.smart.temperature_celsius, nvme.smart.available_spare
+        "{} {used}% · {} {:.1} °C · {} {}% · {}: {health}",
+        tr("NVMe 已用寿命", "NVMe wear"),
+        tr("温度", "Temperature"),
+        nvme.smart.temperature_celsius,
+        tr("可用备用", "Available spare"),
+        nvme.smart.available_spare,
+        tr("健康", "Health")
     )));
     status.set_xalign(0.0);
     status.set_wrap(true);
     status.add_css_class("field-value");
     status.set_tooltip_text(Some(&format!(
-        "NVMe SMART（{}）：数据单元读 {} / 写 {}；通电 {} h；媒体错误 {}",
+        "{} ({}): data read {} / written {}; power-on {} h; media errors {}",
+        tr("NVMe SMART", "NVMe SMART"),
         nvme.controller.model,
         nvme.smart.data_units_read,
         nvme.smart.data_units_written,

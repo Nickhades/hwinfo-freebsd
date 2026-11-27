@@ -1,6 +1,7 @@
 //! 存储采集：`kern.disks` 磁盘 + libgeom 分区拓扑 + ATA/SAT SMART。
 
 use crate::error::Error;
+use crate::i18n::tr;
 use crate::model::{StorageDevice, StorageInterface, StoragePartition, StorageSmart};
 
 /// 单独读取某个磁盘的 SMART（供测试/CLI 深度使用）。
@@ -10,7 +11,11 @@ pub fn read_smart(name: &str) -> Result<StorageSmart, Error> {
 
 fn smart_note(err: &Error, name: &str, interface: Option<&StorageInterface>) -> String {
     if err.is_perm() {
-        return "SMART 需要 root 权限（sudo 运行可见）".to_owned();
+        return tr(
+            "SMART 需要 root 权限（sudo 运行可见）",
+            "SMART requires root (run with sudo)",
+        )
+        .to_owned();
     }
     if !err.is_unsupported() {
         return err.to_string();
@@ -18,21 +23,37 @@ fn smart_note(err: &Error, name: &str, interface: Option<&StorageInterface>) -> 
     if name.starts_with("da") {
         if let Some(interface) = interface {
             match interface.protocol.as_deref() {
-                Some("BOT") => return "该 USB 盘走 BOT 桥接，通常不透传 ATA SMART；换 UASP 硬盘盒或直连 SATA 才能读取".to_owned(),
-                Some("UASP") => return "USB UASP 桥接盘未透传 ATA SMART；需支持 SAT 透传的硬盘盒".to_owned(),
-                Some("USB Mass Storage") => return "USB 桥接盘未提供 ATA SMART 透传".to_owned(),
+                Some("BOT") => return tr("该 USB 盘走 BOT 桥接，通常不透传 ATA SMART；换 UASP 硬盘盒或直连 SATA 才能读取", "USB BOT bridge: ATA SMART is usually not passed through; use UASP or direct SATA").to_owned(),
+                Some("UASP") => return tr("USB UASP 桥接盘未透传 ATA SMART；需支持 SAT 透传的硬盘盒", "USB UASP bridge does not pass ATA SMART; use a SAT-capable enclosure").to_owned(),
+                Some("USB Mass Storage") => return tr("USB 桥接盘未提供 ATA SMART 透传", "USB bridge does not expose ATA SMART").to_owned(),
                 _ => {}
             }
             if interface.transport.as_deref() == Some("USB") {
-                return "USB 桥接盘未提供 ATA SMART 透传".to_owned();
+                return tr(
+                    "USB 桥接盘未提供 ATA SMART 透传",
+                    "USB bridge does not expose ATA SMART",
+                )
+                .to_owned();
             }
         }
-        return "ATA/SAT SMART 不可用（SAS/SCSI 盘需 SCSI 日志页）".to_owned();
+        return tr(
+            "ATA/SAT SMART 不可用（SAS/SCSI 盘需 SCSI 日志页）",
+            "ATA/SAT SMART unavailable (SAS/SCSI needs SCSI log pages)",
+        )
+        .to_owned();
     }
     if name.starts_with("ada") {
-        "ATA SMART 不可用（控制器/固件未报告）".to_owned()
+        tr(
+            "ATA SMART 不可用（控制器/固件未报告）",
+            "ATA SMART unavailable (controller/firmware did not report)",
+        )
+        .to_owned()
     } else {
-        "ATA/SAT SMART 不可用（不支持该盘型）".to_owned()
+        tr(
+            "ATA/SAT SMART 不可用（不支持该盘型）",
+            "ATA/SAT SMART unavailable for this disk type",
+        )
+        .to_owned()
     }
 }
 

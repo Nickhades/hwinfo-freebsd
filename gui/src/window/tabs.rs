@@ -7,6 +7,7 @@ use gtk::prelude::*;
 use gtk4 as gtk;
 
 use super::device_list::RowsView;
+use core_rs::i18n::tr;
 
 pub struct Tabs {
     pub stack: gtk::Stack,
@@ -36,8 +37,8 @@ pub fn build() -> Tabs {
     let overview = page_box();
     let sensors = page_box();
     let storage = page_box();
-    stack.add_titled(&scroll(&overview), Some("overview"), "概览");
-    stack.add_titled(&scroll(&sensors), Some("sensors"), "传感器");
+    stack.add_titled(&scroll(&overview), Some("overview"), tr("概览", "Overview"));
+    stack.add_titled(&scroll(&sensors), Some("sensors"), tr("传感器", "Sensors"));
 
     let rows = RowsView::new();
     let list_scroll = gtk::ScrolledWindow::builder()
@@ -60,24 +61,40 @@ pub fn build() -> Tabs {
 
     let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     toolbar.add_css_class("tab-toolbar");
-    let label = gtk::Label::new(Some("设备拓扑（总线层级）"));
+    let label = gtk::Label::new(Some(tr(
+        "设备拓扑（总线层级）",
+        "Device topology (bus hierarchy)",
+    )));
     label.set_xalign(0.0);
     label.add_css_class("section-title");
     let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     spacer.set_hexpand(true);
     let search = gtk::SearchEntry::new();
-    search.set_placeholder_text(Some("搜索设备 / 驱动 / PNP ID"));
+    search.set_placeholder_text(Some(tr(
+        "搜索设备 / 驱动 / PNP ID",
+        "Search device / driver / PNP ID",
+    )));
     search.set_width_chars(22);
     toolbar.append(&search);
-    let filter = gtk::DropDown::from_strings(&["全部视图", "仅存储", "仅网络"]);
+    let filter = gtk::DropDown::from_strings(&[
+        tr("全部视图", "All devices"),
+        tr("仅存储", "Storage only"),
+        tr("仅网络", "Network only"),
+    ]);
     filter.set_selected(0);
-    filter.set_tooltip_text(Some("快速隔离存储/网络相关节点"));
+    filter.set_tooltip_text(Some(tr(
+        "快速隔离存储/网络相关节点",
+        "Quickly isolate storage/network nodes",
+    )));
     toolbar.append(&filter);
-    let show_label = gtk::Label::new(Some("显示内部设备"));
+    let show_label = gtk::Label::new(Some(tr("显示内部设备", "Show internal devices")));
     show_label.add_css_class("subtitle");
     let show_all = gtk::Switch::new();
     show_all.set_valign(gtk::Align::Center);
-    show_all.set_tooltip_text(Some("显示 unknown 类内部节点（nexus/ram/acpi…）"));
+    show_all.set_tooltip_text(Some(tr(
+        "显示 unknown 类内部节点（nexus/ram/acpi…）",
+        "Show unknown internal nodes (nexus/ram/acpi...)",
+    )));
     toolbar.append(&label);
     toolbar.append(&spacer);
     toolbar.append(&show_label);
@@ -85,8 +102,8 @@ pub fn build() -> Tabs {
     let devices = gtk::Box::new(gtk::Orientation::Vertical, 0);
     devices.append(&toolbar);
     devices.append(&paned);
-    stack.add_titled(&devices, Some("devices"), "设备");
-    stack.add_titled(&scroll(&storage), Some("storage"), "存储");
+    stack.add_titled(&devices, Some("devices"), tr("设备", "Devices"));
+    stack.add_titled(&scroll(&storage), Some("storage"), tr("存储", "Storage"));
 
     stack.set_visible_child_name("overview");
 

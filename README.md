@@ -60,12 +60,36 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **合规**：不链接任何 GPL 组件（libdevinfo/libgeom/libcam/libusb20/GTK4 均为 BSD/LGPL 允许范围；
   `raw-cpuid`、`libc` 为 MIT/Apache-2.0）；FFI 契约 ABI v1 只尾部追加。
 
+## CLI
+
+CLI 现在也是完整的硬件仪表盘，不再只是设备列表：
+
+```sh
+sudo ./target/release/hwinfo                 # 中文富文本仪表盘（自动探测 TTY 颜色）
+./target/release/hwinfo --lang en            # English dashboard
+./target/release/hwinfo --lang en --no-color # 管道/日志友好的纯文本
+./target/release/hwinfo --stats              # 稳定 key=value 统计
+./target/release/hwinfo --format json        # 完整 JSON
+./target/release/hwinfo --export report.txt  # HWiNFO 风格报告
+```
+
+展示内容：健康摘要（CPU/GPU/内存/电池/网络）、SMBIOS、CPU/CPUID、AMD/NVIDIA、
+设备总线树、传感器、网络接口、存储协议栈与 SMART、USB、PCI/NVMe 深度信息。
+`--class` / `--limit` 过滤设备树；`HWINFO_LANG=en` 与 `--lang en` 等价。
+
+## 语言 / Language
+
+- CLI：`--lang zh|en`，或环境变量 `HWINFO_LANG=en`
+- GUI：启动前 `HWINFO_LANG=en ./hwinfo-gui`；也可在
+  `~/.config/hwinfo-freebsd/config.ini` 写 `lang=en`，下次启动生效
+- 默认中文；CSV 表头与 JSON 字段保持固定英文，方便脚本消费
+
 ## 安装
 
 ### 一键安装（预编译 release）
 
 ```sh
-curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.0.1/install.sh -o install.sh
+curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.1.0/install.sh -o install.sh
 sudo sh install.sh
 ```
 

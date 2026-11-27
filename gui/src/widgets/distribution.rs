@@ -4,6 +4,7 @@ use gtk::cairo::{Context, FontSlant, FontWeight};
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use core_rs::i18n::tr;
 use core_rs::model::{DeviceClass, HardwareModel};
 
 #[derive(Clone)]
@@ -22,13 +23,13 @@ pub fn card(model: &HardwareModel) -> gtk::Box {
     root.set_size_request(380, -1);
     root.set_valign(gtk::Align::Start);
 
-    let title = gtk::Label::new(Some("组成分布"));
+    let title = gtk::Label::new(Some(tr("组成分布", "Composition")));
     title.set_xalign(0.0);
     title.add_css_class("metric-title");
     root.append(&title);
 
     if total == 0 {
-        let label = gtk::Label::new(Some("暂无设备/传感器数据"));
+        let label = gtk::Label::new(Some(tr("暂无设备/传感器数据", "No device/sensor data")));
         label.add_css_class("muted");
         root.append(&label);
         return root;
@@ -55,7 +56,7 @@ pub fn card(model: &HardwareModel) -> gtk::Box {
         label.add_css_class("field-value");
         legend.append(&label);
     }
-    let total_label = gtk::Label::new(Some(&format!("合计 {total} 项")));
+    let total_label = gtk::Label::new(Some(&format!("{} {total}", tr("合计", "Total"))));
     total_label.set_xalign(0.0);
     total_label.add_css_class("subtitle");
     legend.append(&total_label);
@@ -67,31 +68,31 @@ pub fn card(model: &HardwareModel) -> gtk::Box {
 fn slices(model: &HardwareModel) -> Vec<Slice> {
     vec![
         Slice {
-            name: "CPU 节点",
+            name: tr("CPU 节点", "CPU nodes"),
             count: model.count(DeviceClass::Cpu),
             color: "#4dabf7",
             rgba: (0.302, 0.671, 0.969),
         },
         Slice {
-            name: "PCI 设备",
+            name: tr("PCI 设备", "PCI devices"),
             count: model.count(DeviceClass::Pci),
             color: "#b197fc",
             rgba: (0.694, 0.592, 0.988),
         },
         Slice {
-            name: "USB 设备",
+            name: tr("USB 设备", "USB devices"),
             count: model.count(DeviceClass::Usb),
             color: "#ffa94d",
             rgba: (1.0, 0.663, 0.302),
         },
         Slice {
-            name: "网络接口",
+            name: tr("网络接口", "Network interfaces"),
             count: model.networks.len(),
             color: "#38d9a9",
             rgba: (0.220, 0.851, 0.663),
         },
         Slice {
-            name: "传感器",
+            name: tr("传感器", "Sensors"),
             count: model.sensors.len(),
             color: "#69db7c",
             rgba: (0.412, 0.859, 0.486),
@@ -130,8 +131,8 @@ fn draw(cr: &Context, width: i32, height: i32, slices: &[Slice]) {
         let _ = cr.show_text(&text);
     }
     cr.set_font_size(11.0);
-    if let Ok(extents) = cr.text_extents("项") {
+    if let Ok(extents) = cr.text_extents(tr("项", "items")) {
         cr.move_to(center_x - extents.width() / 2.0, center_y + 18.0);
-        let _ = cr.show_text("项");
+        let _ = cr.show_text(tr("项", "items"));
     }
 }

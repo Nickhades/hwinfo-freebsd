@@ -3,6 +3,7 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use core_rs::i18n::{self, tr};
 use core_rs::model::{HardwareModel, StorageDevice};
 
 use super::nvme_health;
@@ -14,13 +15,17 @@ pub fn build(card: &gtk::Box, disk: &StorageDevice, model: &HardwareModel) {
     let stack = gtk::Box::new(gtk::Orientation::Vertical, 1);
     stack.add_css_class("protocol-stack");
     let source = match interface.source.as_deref() {
-        Some("umass-serial") => "sysctl 串号匹配",
-        Some("umass-single") => "sysctl（单 USB 盘）",
-        Some("umass-ambiguous") => "推断（多 USB 盘匹配失败）",
-        Some("name-rule") => "盘名推断",
-        _ => "自动探测",
+        Some("umass-serial") => tr("sysctl 串号匹配", "sysctl serial match"),
+        Some("umass-single") => tr("sysctl（单 USB 盘）", "sysctl (single USB)"),
+        Some("umass-ambiguous") => tr("推断（多 USB 盘匹配失败）", "inferred (multi-USB mismatch)"),
+        Some("name-rule") => tr("盘名推断", "disk-name rule"),
+        _ => tr("自动探测", "auto-detect"),
     };
-    let heading = gtk::Label::new(Some(&format!("接口协议栈 · 来源：{source}")));
+    let heading = gtk::Label::new(Some(&format!(
+        "{} · {}: {source}",
+        tr("接口协议栈", "Interface protocol stack"),
+        tr("来源", "source")
+    )));
     heading.set_xalign(0.0);
     heading.add_css_class("field-name");
     stack.append(&heading);
@@ -28,14 +33,17 @@ pub fn build(card: &gtk::Box, disk: &StorageDevice, model: &HardwareModel) {
     protocol_row(
         &stack,
         "物理接口",
-        interface.physical.as_deref().unwrap_or("未知"),
+        interface
+            .physical
+            .as_deref()
+            .unwrap_or(tr("未知", "unknown")),
     );
     arrow(&stack);
 
     let mut transport = interface
         .transport
         .clone()
-        .unwrap_or_else(|| "未知".to_owned());
+        .unwrap_or_else(|| tr("未知", "unknown").to_owned());
     let mut link_warning = None;
     if disk.name.starts_with("nda") {
         if let Some(controller) = nvme_health::controller(model, &disk.name) {
@@ -47,10 +55,13 @@ pub fn build(card: &gtk::Box, disk: &StorageDevice, model: &HardwareModel) {
             }
         }
     }
-    protocol_row(&stack, "总线通道", &transport);
+    protocol_row(&stack, "总线通道", &i18n::text(&transport));
     arrow(&stack);
 
-    let protocol = interface.protocol.as_deref().unwrap_or("未知");
+    let protocol = interface
+        .protocol
+        .as_deref()
+        .unwrap_or(tr("未知", "unknown"));
     let protocol_label = protocol_row(&stack, "通信协议", protocol);
     if protocol == "BOT" {
         protocol_label.add_css_class("warn");
@@ -61,14 +72,14 @@ pub fn build(card: &gtk::Box, disk: &StorageDevice, model: &HardwareModel) {
     protocol_row(
         &stack,
         "GEOM 设备",
-        &format!("{}（{}）", disk.name, storage_kind(disk)),
+        &format!("{} ({})", disk.name, storage_kind(disk)),
     );
 
     if let Some(note) = &interface.note {
         let text = if protocol == "BOT" {
-            format!("⚠ {note}")
+            format!("⚠ {}", i18n::text(note))
         } else {
-            note.clone()
+            i18n::text(note)
         };
         let hint = gtk::Label::new(Some(&text));
         hint.set_xalign(0.0);
@@ -96,11 +107,11 @@ fn arrow(parent: &gtk::Box) {
 
 fn protocol_row(parent: &gtk::Box, key: &str, value: &str) -> gtk::Label {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let key_label = gtk::Label::new(Some(key));
+    let key_label = gtk::Label::new(Some(&i18n::text(key)));
     key_label.set_xalign(0.0);
     key_label.set_width_chars(10);
     key_label.add_css_class("field-name");
-    let value_label = gtk::Label::new(Some(value));
+    let value_label = gtk::Label::new(Some(&i18n::text(value)));
     value_label.set_xalign(0.0);
     value_label.set_wrap(true);
     value_label.set_selectable(true);
@@ -113,11 +124,11 @@ fn protocol_row(parent: &gtk::Box, key: &str, value: &str) -> gtk::Label {
 
 fn storage_kind(disk: &StorageDevice) -> &'static str {
     if disk.name.starts_with("nda") {
-        "NVMe 命名空间"
+        tr("NVMe 命名空间", "NVMe namespace")
     } else if disk.name.starts_with("ada") {
-        "SATA 磁盘"
+        tr("SATA 磁盘", "SATA disk")
     } else if disk.name.starts_with("da") {
-        "CAM/SCSI 磁盘"
+        tr("CAM/SCSI 磁盘", "CAM/SCSI disk")
     } else {
         "块设备"
     }

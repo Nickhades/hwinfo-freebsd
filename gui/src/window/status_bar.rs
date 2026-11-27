@@ -3,6 +3,7 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use core_rs::i18n::tr;
 use core_rs::model::{BatteryInfo, GpuInfo, HardwareModel, SensorKind, SensorReading};
 
 pub struct StatusBar {
@@ -18,7 +19,7 @@ pub struct StatusBar {
 pub fn build() -> StatusBar {
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     root.add_css_class("status-row");
-    let summary = gtk::Label::new(Some("正在采集设备树…"));
+    let summary = gtk::Label::new(Some(tr("正在采集设备树…", "Collecting device tree…")));
     summary.set_xalign(0.0);
     summary.set_hexpand(true);
     summary.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -36,8 +37,8 @@ pub fn build() -> StatusBar {
 
     let cpu = live_label("CPU —");
     let gpu = live_label("GPU —");
-    let memory = live_label("内存 —");
-    let battery = live_label("电池 —");
+    let memory = live_label(tr("内存 —", "Memory —"));
+    let battery = live_label(tr("电池 —", "Battery —"));
     let record = live_label("● REC");
     record.add_css_class("record-label");
     record.set_visible(false);
@@ -99,24 +100,26 @@ pub fn update_live(
     }
 
     bar.memory.set_text(&if installed_memory == 0 {
-        "内存 —".to_owned()
+        tr("内存 —", "Memory —").to_owned()
     } else {
         format!(
-            "内存 {}",
+            "{} {}",
+            tr("内存", "Memory"),
             super::super::widgets::detail_common::format_bytes(installed_memory)
         )
     });
 
     match battery.and_then(|battery| battery.capacity_percent) {
         Some(percent) => bar.battery.set_text(&format!(
-            "电池 {percent:.0}%{}",
+            "{} {percent:.0}%{}",
+            tr("电池", "Battery"),
             if battery.is_some_and(|battery| battery.charging) {
                 " ⚡"
             } else {
                 ""
             }
         )),
-        None => bar.battery.set_text("电池 —"),
+        None => bar.battery.set_text(tr("电池 —", "Battery —")),
     }
 
     match recording {
@@ -152,7 +155,7 @@ pub fn summary_text(model: &HardwareModel) -> String {
         .is_some_and(|smbios| smbios.full_parsed);
     let usb_ready = !model.usb_devices.is_empty();
     let mode = if smbios_full && usb_ready {
-        "全量模式".to_owned()
+        tr("全量模式", "Full mode").to_owned()
     } else {
         let mut missing = 0usize;
         if !smbios_full {
@@ -167,7 +170,7 @@ pub fn summary_text(model: &HardwareModel) -> String {
             .filter(|device| device.depth_note.is_some())
             .count()
             .min(3);
-        format!("受限模式（缺失 {missing} 项）")
+        format!("{} ({missing})", tr("受限模式", "Limited mode"))
     };
     let smbios = model
         .smbios
@@ -179,12 +182,15 @@ pub fn summary_text(model: &HardwareModel) -> String {
                 smbios.system.product.as_deref().unwrap_or("-")
             )
         })
-        .unwrap_or_else(|| "SMBIOS 不可用".to_owned());
+        .unwrap_or_else(|| tr("SMBIOS 不可用", "SMBIOS unavailable").to_owned());
     format!(
-        "{mode} · {} 设备 · {} 传感器 · {} 网络接口 · {} USB · {smbios}",
+        "{mode} · {} {} · {} {} · {} {} · {} USB · {smbios}",
         model.len(),
+        tr("设备", "devices"),
         model.sensors.len(),
+        tr("传感器", "sensors"),
         model.networks.len(),
+        tr("网络接口", "interfaces"),
         model.usb_devices.len()
     )
 }

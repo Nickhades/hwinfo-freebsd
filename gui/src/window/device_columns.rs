@@ -8,6 +8,8 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use core_rs::i18n::tr;
+
 use super::device_list::RowData;
 
 pub fn columns(
@@ -16,8 +18,8 @@ pub fn columns(
 ) -> Vec<gtk::ColumnViewColumn> {
     vec![
         make_device_column(view, expanded),
-        make_column("类型", |row| row.class.clone()),
-        make_column("详情", |row| row.subtitle.clone()),
+        make_column(tr("类型", "Type"), |row| row.class.clone()),
+        make_column(tr("详情", "Details"), |row| row.subtitle.clone()),
     ]
 }
 

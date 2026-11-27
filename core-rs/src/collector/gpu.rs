@@ -1,6 +1,7 @@
 //! GPU 采集：有 AMDGPU 传感器才返回 Some；用设备树补全可读名称。
 
 use crate::ffi;
+use crate::i18n::tr;
 use crate::model::{DeviceInfo, GpuInfo};
 
 pub fn collect(devices: &[DeviceInfo]) -> Option<GpuInfo> {
@@ -25,9 +26,15 @@ pub fn collect_nvidia(devices: &[DeviceInfo]) -> Option<GpuInfo> {
     let device_name = device.name.clone();
     let node_present = std::path::Path::new("/dev/nvidiactl").exists();
     let fallback_note = if node_present {
-        "检测到 /dev/nvidiactl；内核传感器 ioctl 尚未实现，且 nvidia-smi 不可用"
+        tr(
+            "检测到 /dev/nvidiactl；内核传感器 ioctl 尚未实现，且 nvidia-smi 不可用",
+            "/dev/nvidiactl found, but kernel sensor ioctl is not implemented and nvidia-smi is unavailable",
+        )
     } else {
-        "未加载 NVIDIA 驱动或 nvidia-smi 不可用；无传感器数据"
+        tr(
+            "未加载 NVIDIA 驱动或 nvidia-smi 不可用；无传感器数据",
+            "NVIDIA driver not loaded or nvidia-smi unavailable; no sensor data",
+        )
     };
     let mut gpu = GpuInfo {
         name: format!(

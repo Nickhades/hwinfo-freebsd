@@ -14,6 +14,7 @@ mod ffi;
 
 pub mod collector;
 pub mod error;
+pub mod i18n;
 pub mod model;
 pub mod report;
 pub mod tree;

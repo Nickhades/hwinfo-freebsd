@@ -3,6 +3,7 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use core_rs::i18n::tr;
 use core_rs::model::GpuInfo;
 
 pub fn build(gpu: &GpuInfo) -> gtk::Box {
@@ -10,7 +11,7 @@ pub fn build(gpu: &GpuInfo) -> gtk::Box {
     card.add_css_class("card");
     card.set_hexpand(true);
 
-    let title = gtk::Label::new(Some("GPU 实时"));
+    let title = gtk::Label::new(Some(tr("GPU 实时", "GPU sensors")));
     title.set_xalign(0.0);
     title.add_css_class("metric-title");
     card.append(&title);
@@ -35,7 +36,9 @@ pub fn build(gpu: &GpuInfo) -> gtk::Box {
 
     let load = gpu.load_pct.unwrap_or(0);
     let line = format!(
-        "负载 {load}% · 显存 {}/{} MB",
+        "{} {load}% · {} {}/{} MB",
+        tr("负载", "Load"),
+        tr("显存", "VRAM"),
         gpu.vram_used_mb.unwrap_or(0),
         gpu.vram_total_mb.unwrap_or(0)
     );
@@ -65,7 +68,7 @@ pub struct GpuCard {
 pub fn sensor_card(container: &gtk::Box, gpu: &GpuInfo) -> GpuCard {
     let card = gtk::Box::new(gtk::Orientation::Vertical, 8);
     card.add_css_class("card");
-    let heading = gtk::Label::new(Some("GPU 实时 · AMDGPU"));
+    let heading = gtk::Label::new(Some(tr("GPU 实时 · AMDGPU", "GPU sensors · AMDGPU")));
     heading.set_xalign(0.0);
     heading.add_css_class("metric-title");
     card.append(&heading);
@@ -95,9 +98,11 @@ impl GpuCard {
         self.temp.set_text(&temp);
         let load = gpu.load_pct.unwrap_or(0);
         self.load.set_text(&format!(
-            "负载 {load}% · SCLK {} MHz · MCLK {} MHz · 显存 {}/{} MB",
+            "{} {load}% · SCLK {} MHz · MCLK {} MHz · {} {}/{} MB",
+            tr("负载", "Load"),
             gpu.sclk_mhz.unwrap_or(0),
             gpu.mclk_mhz.unwrap_or(0),
+            tr("显存", "VRAM"),
             gpu.vram_used_mb.unwrap_or(0),
             gpu.vram_total_mb.unwrap_or(0)
         ));
@@ -116,7 +121,7 @@ pub fn build_nvidia(gpu: &GpuInfo) -> gtk::Box {
     let value = gtk::Label::new(Some(
         &gpu.temp_c
             .map(|value| format!("{value:.1} °C"))
-            .unwrap_or_else(|| "传感器不可用".to_owned()),
+            .unwrap_or_else(|| tr("传感器不可用", "sensors unavailable").to_owned()),
     ));
     value.set_xalign(0.0);
     value.add_css_class("metric-value");
@@ -127,11 +132,18 @@ pub fn build_nvidia(gpu: &GpuInfo) -> gtk::Box {
     let detail_text = if let (Some(load), Some(used), Some(total)) =
         (gpu.load_pct, gpu.vram_used_mb, gpu.vram_total_mb)
     {
-        format!("负载 {load}% · 显存 {used}/{total} MB")
+        format!(
+            "{} {load}% · {} {used}/{total} MB",
+            tr("负载", "Load"),
+            tr("显存", "VRAM")
+        )
     } else {
         gpu.note
             .as_deref()
-            .unwrap_or("nvidia-smi 已读取；负载/显存见详情")
+            .unwrap_or(tr(
+                "nvidia-smi 已读取；负载/显存见详情",
+                "nvidia-smi read; see details for load/VRAM",
+            ))
             .to_owned()
     };
     let detail = gtk::Label::new(Some(&detail_text));

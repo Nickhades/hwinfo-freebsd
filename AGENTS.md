@@ -99,10 +99,10 @@ core-rs/src/{lib.rs, report.rs, error/*, util/str.rs, ffi/{mod,cpu,sensors,net,p
              model/{mod,battery,cpu,depth,device,gpu,sensor,net,pci,nvme,smbios,usb,storage}.rs,
              collector/{mod,battery,cpu,gpu,sensors,net,smbios,usb,storage}.rs}
 core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke,m7_smoke,m8_smoke}.rs
-cli/src/{main.rs, output/{mod,text}.rs}
+cli/src/{main.rs, output/{dashboard,devices,tables,storage_sections,smbios,stats,style}.rs}
 gui/src/{main,app}.rs,
-             report.rs, window/{mod,tabs,cpu_group,detail_panel,device_list,device_rows,
-                     row_context,devd,wire,status_bar,state,header,timers}.rs,
+             report.rs, logger.rs, window/{mod,tabs,cpu_group,detail_panel,device_list,device_rows,
+                     row_context,root_hint,devd,wire,status_bar,state,header,timers,load}.rs,
              theme/{mod,light,dark}.rs, icon/mod.rs,
              widgets/{mod,battery_card,battery_trend,gpu_card,smart_bar,sensor_card,multi_chart,
                       sensor_chart,sensor_bars,multi_chart_hover,metric_card,distribution,
@@ -111,7 +111,7 @@ gui/src/{main,app}.rs,
                       detail_common,detail_cpu,detail_cpu_group,detail_device,
                       detail_device_deep,detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar,gui-v5-en-overview,gui-v5-en-storage}.png
 install.sh                          # FreeBSD 一键安装/依赖检查/下载校验/卸载
 docs/ROADMAP.md
 README.en.md
@@ -481,6 +481,18 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   GUI 36 次 Tab 切换 + 5 次刷新（无 ASan/UBSan 报告）；普通 `cargo test` 仍 28 项全绿。
 - 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
   LeakSanitizer 在 FreeBSD 当前不可用。
+
+### CLI 富仪表盘 + 双语（v5.1.0，本地）
+
+- `core-rs/src/i18n.rs`：进程级 `Lang::{Zh,En}` + `tr(zh,en)`；`HWINFO_LANG` / CLI
+  `--lang` / GUI config `lang=` 三处入口。核心降级文案（storage/gpu/depth）也按语言生成。
+- CLI 拆为 `output/{dashboard,devices,tables,storage_sections,smbios,stats,style}.rs`：
+  健康摘要、SMBIOS、CPU/CPUID、GPU/电池、总线树、传感器、网络、存储协议栈、USB、
+  PCI/NVMe 深度；ANSI 颜色尊重 TTY/`NO_COLOR`/`--no-color`。
+- GUI：概览/传感器/存储/状态栏/协议栈/部分详情标签双语；`HWINFO_LANG=en` 或
+  `config.ini lang=en` 启动英文；详情通用 helper 经 `i18n::text` 精确翻译。
+- 测试：CLI 3 项双语/统计测试 + i18n 单测；全仓 **34 项**；fmt/clippy 全绿。
+- 截图：`gui-v5-en-overview.png`、`gui-v5-en-storage.png`。
 
 ### 存储 SMART 文案修复（v5.0.1 开发中）
 

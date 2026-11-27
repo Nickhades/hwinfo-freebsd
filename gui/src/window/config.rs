@@ -24,6 +24,7 @@ pub struct Config {
     pub refresh_index: u32,
     pub expanded: HashSet<String>,
     pub pinned: HashSet<String>,
+    pub lang: String,
     loaded: bool,
 }
 
@@ -38,6 +39,7 @@ impl Default for Config {
             refresh_index: 1,
             expanded: HashSet::new(),
             pinned: HashSet::new(),
+            lang: "zh".to_owned(),
             loaded: false,
         }
     }
@@ -72,6 +74,7 @@ pub fn load() -> Config {
                     .map(str::to_owned)
                     .collect();
             }
+            "lang" => cfg.lang = value.to_ascii_lowercase(),
             "pinned" => {
                 cfg.pinned = value
                     .split(',')
@@ -115,6 +118,11 @@ pub fn save(state: &Rc<AppState>) {
         refresh_index: state.refresh_rate.selected().min(3),
         expanded: state.rows.expanded_ids(),
         pinned: state.pinned.borrow().clone(),
+        lang: if core_rs::i18n::is_en() {
+            "en".to_owned()
+        } else {
+            "zh".to_owned()
+        },
         loaded: false,
     };
     if cfg.expanded.is_empty() {
@@ -127,7 +135,7 @@ pub fn save(state: &Rc<AppState>) {
     let expanded: Vec<String> = cfg.expanded.iter().cloned().collect();
     let pinned: Vec<String> = cfg.pinned.iter().cloned().collect();
     let text = format!(
-        "width={}\nheight={}\ntab={}\nshow_internal={}\nfilter={}\nrefresh_index={}\nexpanded={}\npinned={}\n",
+        "width={}\nheight={}\ntab={}\nshow_internal={}\nfilter={}\nrefresh_index={}\nexpanded={}\npinned={}\nlang={}\n",
         cfg.width,
         cfg.height,
         cfg.tab,
@@ -135,7 +143,8 @@ pub fn save(state: &Rc<AppState>) {
         cfg.filter,
         cfg.refresh_index,
         expanded.join(","),
-        pinned.join(",")
+        pinned.join(","),
+        cfg.lang
     );
     let tmp = path.with_extension("tmp");
     if fs::write(&tmp, text).is_ok() {

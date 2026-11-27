@@ -6,6 +6,7 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use core_rs::i18n::tr;
 use core_rs::model::{HardwareModel, StorageDevice, StorageSmart};
 
 use super::detail_common::{clear, format_bytes, muted, opt};
@@ -14,21 +15,28 @@ use super::storage_protocol;
 
 pub fn build_page(container: &gtk::Box, model: &HardwareModel) {
     clear(container);
-    let title = gtk::Label::new(Some("存储与健康"));
+    let title = gtk::Label::new(Some(tr("存储与健康", "Storage & Health")));
     title.set_xalign(0.0);
     title.add_css_class("title");
     container.append(&title);
 
-    let hint = gtk::Label::new(Some(
+    let hint = gtk::Label::new(Some(tr(
         "SMART：已用寿命 ≤5% 绿 / ≤20% 黄 / >20% 红；NVMe 会自动读取并内联显示（需 root）",
-    ));
+        "SMART: wear ≤5% green / ≤20% yellow / >20% red; NVMe is read inline automatically (root required)",
+    )));
     hint.set_xalign(0.0);
     hint.set_wrap(true);
     hint.add_css_class("subtitle");
     container.append(&hint);
 
     if model.storage.is_empty() {
-        muted(container, "未发现磁盘（kern.disks 为空）");
+        muted(
+            container,
+            tr(
+                "未发现磁盘（kern.disks 为空）",
+                "No disks found (kern.disks empty)",
+            ),
+        );
     }
     for disk in &model.storage {
         container.append(&disk_card(disk, model));
@@ -56,7 +64,10 @@ fn disk_card(disk: &StorageDevice, model: &HardwareModel) -> gtk::Box {
         Some(smart) => smart_block(&card, smart),
         None => match nvme_health::matching(model, &disk.name) {
             Some(nvme) => {
-                let label = gtk::Label::new(Some("NVMe 健康（与控制器同源）"));
+                let label = gtk::Label::new(Some(tr(
+                    "NVMe 健康（与控制器同源）",
+                    "NVMe health (same controller)",
+                )));
                 label.set_xalign(0.0);
                 label.add_css_class("field-name");
                 card.append(&label);
@@ -65,14 +76,20 @@ fn disk_card(disk: &StorageDevice, model: &HardwareModel) -> gtk::Box {
             None => {
                 let controller = nvme_health::controller(model, &disk.name);
                 let text = match controller {
-                    Some(device) => device
-                        .depth_note
-                        .clone()
-                        .unwrap_or_else(|| "正在自动读取 NVMe SMART…（需要 root）".to_owned()),
-                    None => disk
-                        .smart_note
-                        .clone()
-                        .unwrap_or_else(|| "SMART 不支持或需要权限（root）".to_owned()),
+                    Some(device) => device.depth_note.clone().unwrap_or_else(|| {
+                        tr(
+                            "正在自动读取 NVMe SMART…（需要 root）",
+                            "Reading NVMe SMART… (root required)",
+                        )
+                        .to_owned()
+                    }),
+                    None => disk.smart_note.clone().unwrap_or_else(|| {
+                        tr(
+                            "SMART 不支持或需要权限（root）",
+                            "SMART unavailable or root required",
+                        )
+                        .to_owned()
+                    }),
                 };
                 muted(&card, &text);
             }
@@ -80,7 +97,7 @@ fn disk_card(disk: &StorageDevice, model: &HardwareModel) -> gtk::Box {
     }
 
     if !disk.partitions.is_empty() {
-        let label = gtk::Label::new(Some("分区"));
+        let label = gtk::Label::new(Some(tr("分区", "Partitions")));
         label.set_xalign(0.0);
         label.add_css_class("field-name");
         card.append(&label);
@@ -108,7 +125,13 @@ fn disk_card(disk: &StorageDevice, model: &HardwareModel) -> gtk::Box {
 
 fn smart_block(card: &gtk::Box, smart: &StorageSmart) {
     if !smart.supported {
-        muted(card, "SMART 不支持（控制器未报告 ATA SMART）");
+        muted(
+            card,
+            tr(
+                "SMART 不支持（控制器未报告 ATA SMART）",
+                "SMART unavailable (controller did not report ATA SMART)",
+            ),
+        );
         return;
     }
     let temperature = smart
@@ -119,7 +142,11 @@ fn smart_block(card: &gtk::Box, smart: &StorageSmart) {
         .power_on_hours
         .map(|value| format!("{value} h"))
         .unwrap_or_else(|| "-".to_owned());
-    let line = gtk::Label::new(Some(&format!("温度 {temperature} · 通电 {hours}")));
+    let line = gtk::Label::new(Some(&format!(
+        "{} {temperature} · {} {hours}",
+        tr("温度", "Temperature"),
+        tr("通电", "Power-on")
+    )));
     line.set_xalign(0.0);
     line.add_css_class("field-value");
     card.append(&line);
