@@ -112,6 +112,7 @@ gui/src/{main,app}.rs,
                       detail_device_deep,detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
 docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar}.png
+install.sh                          # FreeBSD 一键安装/依赖检查/下载校验/卸载
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
@@ -480,6 +481,15 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   GUI 36 次 Tab 切换 + 5 次刷新（无 ASan/UBSan 报告）；普通 `cargo test` 仍 28 项全绿。
 - 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
   LeakSanitizer 在 FreeBSD 当前不可用。
+
+### install.sh（v5.0.0，本机验证）
+
+- 检查 FreeBSD/base 库；缺失包用 `/usr/sbin/pkg install -y gtk4 libdrm`（可 `--yes`）。
+- 优先本地 `target/release/`；否则从 `HWINFO_BASE_URL`/GitHub Release 下载
+  `hwinfo`/`hwinfo-gui`/`SHA256SUMS`，校验后 `chmod 0755`。
+- 安装 CLI/GUI + desktop/icon；支持 `--cli-only`、`--check`、`--from-source`、`--uninstall`。
+- 实测：本地安装到 `/tmp`、本地 HTTP 模拟下载+校验安装、卸载；`sh -n` 通过。
+  网络直连 GitHub 下载受当前环境连接波动影响，脚本已优先 curl 并回退 fetch。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 

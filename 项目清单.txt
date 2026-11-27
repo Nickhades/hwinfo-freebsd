@@ -741,6 +741,9 @@ impl OwnedDevice {
 - **v3.3 存储协议栈**：`hwinfo_storage_disk_t` 追加 physical/transport/protocol/note；
   C 基于盘名 + `dev.umass.*.%pnpinfo` 判定 NVMe/PCIe、SATA/AHCI、USB/BOT/UASP；
   GUI 存储页画协议栈并关联 nvme0 PCIe Link，BOT 降级提示。
+- **v5.0 安装脚本**：`install.sh` 检查 FreeBSD/base/GTK4/libdrm 依赖，缺失时 pkg 安装；
+  本地 release 或 GitHub 下载（SHA256 校验）；安装 CLI/GUI/desktop/icon；支持 `--cli-only`、
+  `--check`、`--from-source`、`--uninstall`。
 - **v3.5 电池/GPU**：ACPI `_BIX/_BST` 读电池健康/循环/电量；AMDGPU libdrm
   `AMDGPU_INFO_SENSOR_*` + VRAM heap 读 GPU 温度/负载/频率/显存；无 libdrm/无设备自动降级；
   GPU 温度独立紫色序列进 60s 图，树行徽标原位 splice 不重建树；NVIDIA 探测无驱动时标注不可用；

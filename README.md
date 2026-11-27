@@ -54,10 +54,31 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **GUI（v3 总线拓扑）**：顶部 Tab（概览 / 传感器 / 设备 / 存储）+ 指标卡 + 组成环形图；
   设备页用 `TreeListModel` 展示真实总线层级（`pcib0 → pcib1 → vgapci0/hdac0`），
   PCI/USB 桥默认展开、CPU 16 核聚合可展开；默认隐藏 acpi_perf/hwpstate/无名内部节点，
-  开关可显示全量；分类 emoji 徽标、右键复制名称/JSON；16 核温度叠图 + 风扇/频率长条；
+  开关可显示全量；统一 SVG 线框图标、实时搜索、Grid 详情、右键复制名称/JSON；
+  16 核温度叠图 + GPU 独立序列 + 风扇/频率长条；
   NVMe 磨损/温度内联到 ndaX；浅/暗双主题。
 - **合规**：不链接任何 GPL 组件（libdevinfo/libgeom/libcam/libusb20/GTK4 均为 BSD/LGPL 允许范围；
   `raw-cpuid`、`libc` 为 MIT/Apache-2.0）；FFI 契约 ABI v1 只尾部追加。
+
+## 安装
+
+### 一键安装（预编译 release）
+
+```sh
+curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.0.0/install.sh -o install.sh
+sudo sh install.sh
+```
+
+脚本会：
+
+- 检查 FreeBSD amd64 与 base 库（libdevinfo/libgeom/libusb/libcam）
+- 缺失时用 `pkg` 安装 `gtk4` / `libdrm`（可加 `--yes` 非交互）
+- 优先使用本地 `target/release/`，否则从 GitHub Release 下载并校验 SHA256
+- 安装 `hwinfo` / `hwinfo-gui` 到 `/usr/local/bin`，并写 desktop 图标
+- `./install.sh --cli-only` 只装 CLI；`./install.sh --check` 只检查；
+  `./install.sh --from-source` 从当前源码构建；`./install.sh --uninstall` 卸载
+
+下载脚本也可直接从仓库获取；`HWINFO_VERSION` 可覆盖 release 版本。
 
 ## 构建
 
