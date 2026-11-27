@@ -13,6 +13,13 @@ extern "C" {
 /* 把 SMART 属性原始值清零/置哨兵（0xFFFFFFFF）。 */
 void hwinfo_storage_smart_reset(hwinfo_storage_smart_t *out);
 
+/*
+ * 解析 512 字节 ATA SMART 数据（属性区从 offset 2 开始，每 12 字节一条）。
+ * 返回识别到的属性条数；供 CAM 读取路径与 C 单测共用（不属于公共 ABI）。
+ */
+int hwinfo_storage_parse_smart(const uint8_t *buffer,
+                               hwinfo_storage_smart_t *out);
+
 #ifdef __cplusplus
 }
 #endif

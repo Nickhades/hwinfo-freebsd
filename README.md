@@ -58,7 +58,8 @@ GUI 交互：左侧设备/存储/USB 列表，点击 PCI 设备后按需加载�
 
 ## 打包与 CI
 
-- **FreeBSD Port 骨架**：[`packaging/freebsd-port/`](packaging/freebsd-port/)
+- **贡献指南**：[`CONTRIBUTING.md`](CONTRIBUTING.md)（C/Rust 分工、FFI 安全、降级硬要求、门禁）。
+- **FreeBSD Port 骨架**（个人 GitHub 用，不提交官方）：[`packaging/freebsd-port/`](packaging/freebsd-port/)
   （Makefile / pkg-descr / pkg-plist / pkg-message），需在装有 `/usr/ports` 的机器上
   补 `distinfo` + `make cargo-crates` 后提交 Bugzilla。
 - **GitHub Actions**：[`.github/workflows/ci.yml`](.github/workflows/ci.yml)
@@ -95,6 +96,7 @@ sudo $(ls -t target/debug/build/core-rs/*/out/m3_smoke-* | head -1) --nocapture 
 | [项目清单.txt](项目清单.txt) | **规格书 / 唯一事实来源（SSOT）**：FFI 契约、目录、里程碑 |
 | [AGENTS.md](AGENTS.md) | 执行清单 + 本机实测环境事实与坑（含 root/权限/厂商库补丁） |
 | [README.en.md](README.en.md) | English README |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献指南：架构约束/门禁/提交流程（中英） |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | v1.x 打包 / v2 功能路线图 |
 | [docs/screenshots/](docs/screenshots/) | GUI 浅色/暗色截图 |
 

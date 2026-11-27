@@ -5,15 +5,15 @@
 
 PORTNAME=	hwinfo-freebsd
 DISTVERSIONPREFIX=	v
-DISTVERSION=	1.0.0
+DISTVERSION=	1.0.1
 CATEGORIES=	sysutils
 MASTER_SITES=	GH
 USE_GITHUB=	yes
 GH_ACCOUNT=	Nickhades
 GH_PROJECT=	hwinfo-freebsd
-GH_TAGNAME=	v1.0.0
+GH_TAGNAME=	v1.0.1
 
-MAINTAINER=	nickhades@example.com
+MAINTAINER=	Nickhades <Nickhades@users.noreply.github.com>
 COMMENT=	Native FreeBSD hardware information tool (CLI + GTK4 GUI)
 WWW=		https://github.com/Nickhades/
 
@@ -31,6 +31,11 @@ CARGO_BUILD_ARGS=	--workspace
 
 # 依赖说明：libdevinfo/libgeom/libcam/libusb 均在 FreeBSD base，无需 LIB_DEPENDS；
 # GTK4 由 USE_GNOME=gtk40 提供；libclang 由 bindgen 需要（构建期依赖）。
+#
+# 关于 vendoring：core-c/vendor/smbios-parser 是 **C 源码**（不是 Cargo vendor），
+# USES=cargo 只对 crates.io 的 Rust 依赖做哈希校验，因此这里无需
+# CARGO_USE_CARGO_VENDOR，也不需要额外的 files/patch-*；vendor 的 UB 补丁
+# 直接维护在仓库源码中随 tarball 发布。
 BUILD_DEPENDS=	llvm19>=19:devel/llvm19
 MAKE_ENV+=	LIBCLANG_PATH=${LOCALBASE}/llvm19/lib
 

@@ -13,6 +13,7 @@ Features:
  - CLI with text/JSON output and GTK4 GUI with light/dark themes, on-demand
    deep collection and graceful depth degradation
 
-No GPL components are linked.
+License: the main program is BSD-2-Clause; the vendored smbios-parser is
+Apache-2.0. No GPL components are linked.
 
 WWW: https://github.com/Nickhades/

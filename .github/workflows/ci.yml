@@ -6,7 +6,7 @@ on:
 
 jobs:
   freebsd:
-    name: FreeBSD ${{ matrix.release }} (build + portable tests)
+    name: FreeBSD ${{ matrix.release }} (build + lint + portable tests)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -16,37 +16,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build and test in FreeBSD VM
+      - name: Build, lint and test in FreeBSD VM
         uses: vmactions/freebsd-vm@v1
         with:
           release: ${{ matrix.release }}
           usesh: true
           prepare: |
-            pkg install -y rust pkgconf cmake ninja llvm19 gtk4
+            pkg install -y bash curl pkgconf cmake ninja llvm19 gtk4
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup.sh
+            sh /tmp/rustup.sh -y --profile minimal --default-toolchain 1.100.0 --component rustfmt clippy
           run: |
+            . "$HOME/.cargo/env"
             export LIBCLANG_PATH=/usr/local/llvm19/lib
             rustc --version && cargo --version
-            # 1) 两个二进制都要能构建（GUI 需 GTK4）
+
+            # 1) 代码规范硬门禁（任何 PR 都必须通过）
+            cargo fmt --all -- --check
+            cargo clippy --workspace --all-targets -- -D warnings
+
+            # 2) 两个二进制都必须能在 FreeBSD 编译（GUI 需 GTK4）
             cargo build --release -p cli -p gui
-            # 2) 编译全部测试（不运行依赖真实硬件的 smoke 测试）
+
+            # 3) 编译全部测试；只运行与真实硬件无关的单元测试。
+            #    m2/m3/m5/m6/m7 依赖传感器/PCI/NVMe/SMBIOS/USB/SATA，留在真机跑。
             cargo test --workspace --no-run
-            # 3) 与真实硬件无关的单元测试（ffi_smoke/classify 依赖设备规模，
-            #    以及 m2/m3/m5/m6/m7 依赖传感器/PCI/NVMe/SMBIOS/USB/SATA，留在真机跑）
             cargo test -p core-sys
             cargo test -p core-rs --lib
-            # 4) 有 rustfmt/clippy 时再跑门禁（FreeBSD rust 包不一定附带）
-            if command -v rustfmt >/dev/null 2>&1; then
-              cargo fmt --all -- --check
-            else
-              echo "rustfmt not installed; skip fmt check"
-            fi
-            if cargo clippy --version >/dev/null 2>&1; then
-              cargo clippy --workspace --all-targets -- -D warnings
-            else
-              echo "clippy not installed; skip clippy check"
-            fi
 
-  # 说明：m2/m3/m5/m6/m7 smoke 测试依赖真实硬件（传感器/PCI/NVMe/SMBIOS/USB/SATA），
-  # 请在真机（有 SATA 盘时尤其欢迎补测 cam_smart）上运行：
+            # 4) CAM SMART 解析 Mock 测试（无 SATA 硬件也可覆盖解析逻辑）
+            cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -I core-c/include -I core-c/include/internal \
+              core-c/src/common/*.c core-c/src/storage/cam_smart.c \
+              core-c/tests/test_cam_smart_parse.c -o /tmp/test_cam_smart -lcam
+            /tmp/test_cam_smart
+
+  # 真机测试（手动，或在有硬件的 self-hosted runner 上扩展）：
   #   cargo test -p core-rs --test m2_smoke
-  #   sudo <m3_smoke binary> ...   # 详见 README「测试」
+  #   sudo <m3/m5/m6/m7 smoke binary> ...   # 详见 README「测试」
+  #   有 SATA 盘时：storage::read_smart("ada0") 可补测 CAM SMART 真机路径

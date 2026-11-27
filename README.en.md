@@ -67,7 +67,10 @@ hint; refresh button and a 5s hot-plug poll are available.
 
 ## Packaging & CI
 
-- **FreeBSD Port skeleton**: [`packaging/freebsd-port/`](packaging/freebsd-port/)
+- **Contributing**: see [`CONTRIBUTING.md`](CONTRIBUTING.md) (C/Rust split, FFI safety,
+  degradation requirement, gates).
+- **FreeBSD Port skeleton** (personal GitHub use, not submitted upstream):
+  [`packaging/freebsd-port/`](packaging/freebsd-port/)
   (Makefile, pkg-descr, pkg-plist, pkg-message). Needs `make makesum` and
   `make cargo-crates` on a machine with `/usr/ports` before submitting upstream.
 - **GitHub Actions**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
@@ -107,6 +110,7 @@ sudo $(ls -t target/debug/build/core-rs/*/out/m3_smoke-* | head -1) --nocapture 
 | :--- | :--- |
 | [项目清单.txt](项目清单.txt) | Specification / SSOT (FFI contract, layout, milestones) |
 | [AGENTS.md](AGENTS.md) | Execution checklist + environment facts/pitfalls |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution guide (architecture rules, gates, workflow) |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | v1.x packaging / v2 feature roadmap |
 | [docs/screenshots/](docs/screenshots/) | GUI light/dark screenshots |
 

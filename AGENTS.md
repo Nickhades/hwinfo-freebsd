@@ -108,6 +108,8 @@ docs/screenshots/{gui-light,gui-dark}.png
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
+CONTRIBUTING.md
+core-c/tests/test_cam_smart_parse.c
 packaging/freebsd-port/ (Makefile, pkg-descr, pkg-plist, pkg-message, README.md)
 # build.rs 实测 link 行：-l static=hwinfo_core -l devinfo -l geom -l usb
 # GUI：cargo build -p gui（gtk4 crate features=["v4_12"]，GTK 4.22 满足）
@@ -284,10 +286,14 @@ C1 `-lusb20`→`-lusb`；C2 删 libpci 改 `/dev/pci` ioctl；C3 GTK4 LGPL-2.1+ 
    - ~~USB 匹配迁 C 侧~~ **架构定论：不迁**（见 §1：C 取数据，Rust 组装解释）。
    - ~~GUI 大文件拆分 / GEOM 分区展示 / `geom_topology.c`~~ **已完成**（见 §7：window/ 拆为
      device_list/status_bar/state/header/timers；widgets/ 拆为 detail_*；GEOM provider 拓扑 + 分区入 GUI）。
-5. **分发/社区化（v1.x，骨架就绪）**：
-   - `packaging/freebsd-port/`：Makefile（USES=cargo + gtk40 + 双 license）、pkg-descr、
-     pkg-plist、pkg-message、README；提交前需在带 `/usr/ports` 的机器运行
-     `make makesum` + `make cargo-crates`，再走 Bugzilla `[NEW PORT]`。
-   - `.github/workflows/ci.yml`：vmactions/freebsd-vm 构建 CLI+GUI + 可移植测试；
-     需发布到 GitHub（`Nickhades/hwinfo-freebsd`）后启用，15.2 镜像可用后加矩阵。
-   - `README.en.md` 双语入口 + `docs/ROADMAP.md`（devd 热插拔/导出报告/CPUID/真机 SATA）。
+5. **分发/社区化（v1.x，骨架就绪；仅发个人 GitHub，不提交官方）**：
+   - `packaging/freebsd-port/`：Makefile（USES=cargo + gtk40 + BSD2/APACHE20 双许可）、
+     pkg-descr/plist/message、README；**不提交 FreeBSD Bugzilla**，作为个人 GitHub
+     overlay/本地打包参考。C 侧 vendor 是源码不是 Cargo vendor，无需 CARGO_USE_CARGO_VENDOR
+     或 files/patch；MAINTAINER 目前用 GitHub noreply 占位。
+   - `.github/workflows/ci.yml`：vmactions/freebsd-vm + rustup（rustfmt/clippy 硬门禁）
+     构建 CLI+GUI、跑可移植测试与 CAM SMART 解析 Mock；硬件 smoke 留真机。
+   - `README.en.md` 双语入口、`CONTRIBUTING.md`（中英贡献指南）、`docs/ROADMAP.md`
+     （devd 热插拔/导出报告/CPUID/真机 SATA）。
+   - **CAM SMART 解析 Mock**：`core-c/tests/test_cam_smart_parse.c` 用硬编码 512B
+     ATA SMART 数据断言温度/通电小时/重映射/CRC/磨损/哨兵，已 ASan/UBSan 通过。

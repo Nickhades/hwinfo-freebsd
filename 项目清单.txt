@@ -751,7 +751,8 @@ hwinfo-freebsd/
 │   │   ├── net/       (ifaddrs.c, addr.c, stats.c)
 │   │   └── storage/   (enumerate.c, geom_topology.c, cam_smart.c)
 │   ├── vendor/smbios-parser/          # 源码集成，保留 Apache 2.0 声明
-│   └── tests/         (test_classify.c, test_device_clone.c, test_class_table.c, test_error.c)
+│   └── tests/         (test_cam_smart_parse.c, test_classify.c, test_device_clone.c,
+│                       test_class_table.c, test_error.c)
 │
 ├── core-sys/          (build.rs + src/lib.rs)
 ├── core-rs/src/
@@ -780,7 +781,8 @@ hwinfo-freebsd/
                         ROADMAP.md, screenshots/gui-light.png, screenshots/gui-dark.png)
 
 额外交付（v1.x）：README.en.md（English）、.github/workflows/ci.yml、
-packaging/freebsd-port/（FreeBSD Port 骨架：Makefile/pkg-descr/pkg-plist/pkg-message/README）
+packaging/freebsd-port/（个人 GitHub 用 Port 骨架，不提交官方）
+CONTRIBUTING.md（中英贡献指南）、core-c/tests/test_cam_smart_parse.c（SMART 解析 Mock）
 ```
 
 ---
@@ -898,6 +900,7 @@ cargo build --release -p cli -p gui
 | **M3 冒烟** | 非 root 时 PCI/NVMe 深度降级为 depth_note；root 时 PCI vendor/BAR 与 `pciconf -l -b` 对拍、NVMe 温度/磨损与 `nvmecontrol logpage -p 2` 对拍 | `core-rs/tests/m3_smoke.rs` |
 | **M5 冒烟** | kenv 摘要与模型逐字段一致；root 下全表解析成功、Type 17 至少一根已安装内存且总容量与 `kenv smbios.memory.enabled`（KB）一致；非 root 降级为摘要 + note | `core-rs/tests/m5_smoke.rs` |
 | **M6 冒烟** | PCI 类名命中映射表（Host bridge / VGA / NVMe）；root 下 USB 枚举非空且 hub/真实设备分类正确、非 hub VID/PID 非零；非 root 空列表不报错；`collect_device_deep` 懒加载 root/非 root 双路径 + NotFound | `core-rs/tests/m6_smoke.rs` |
+| **C 解析 Mock** | 硬编码 512B ATA SMART 数据喂 `hwinfo_storage_parse_smart`，断言温度/通电小时/重映射/待定/不可纠正/CRC/磨损与缺失哨兵；ASan/UBSan 下运行 | `core-c/tests/test_cam_smart_parse.c` |
 | **M7 冒烟** | `kern.disks` 发现磁盘（本机 nda0）；GEOM 容量 512110190592B + ≥3 分区（parent/label）；SMART 非 root 降级 PERM/UNSUPPORTED、root 下错误码明确且不崩溃；USB 设备树交叉匹配（root ≥1 节点 VID/PID 与 pnpinfo 回对，非 root 为空） | `core-rs/tests/m7_smoke.rs` |
 
 ---

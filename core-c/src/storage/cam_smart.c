@@ -119,7 +119,7 @@ static void set_if_absent(uint32_t *field, uint32_t value)
     }
 }
 
-static int parse_attributes(const uint8_t *buffer, hwinfo_storage_smart_t *out)
+int hwinfo_storage_parse_smart(const uint8_t *buffer, hwinfo_storage_smart_t *out)
 {
     int count = 0;
     int index;
@@ -222,7 +222,7 @@ hwinfo_error_t hwinfo_storage_read_smart(const char *device_name,
                        "SMART not supported (ATA and SAT both failed)");
         return HWINFO_ERR_UNSUPPORTED;
     }
-    attributes = parse_attributes(smart_buffer, out);
+    attributes = hwinfo_storage_parse_smart(smart_buffer, out);
     cam_close_device(cam);
     if (attributes == 0) {
         hwinfo_err_set(err, HWINFO_ERR_UNSUPPORTED, 0,
