@@ -65,7 +65,7 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 ### 一键安装（预编译 release）
 
 ```sh
-curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.0.0/install.sh -o install.sh
+curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.0.1/install.sh -o install.sh
 sudo sh install.sh
 ```
 
@@ -78,7 +78,7 @@ sudo sh install.sh
 - `./install.sh --cli-only` 只装 CLI；`./install.sh --check` 只检查；
   `./install.sh --from-source` 从当前源码构建；`./install.sh --uninstall` 卸载
 
-下载脚本也可直接从仓库获取；`HWINFO_VERSION` 可覆盖 release 版本。
+下载脚本也可直接从仓库获取；`HWINFO_VERSION` 可覆盖 release 版本（默认 v5.0.1）。
 
 ## 构建
 
