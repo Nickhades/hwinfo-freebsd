@@ -31,9 +31,9 @@ pub struct RowData {
     pub json: String,
 }
 
-pub fn columns() -> Vec<gtk::ColumnViewColumn> {
+pub fn columns(view: &gtk::ColumnView) -> Vec<gtk::ColumnViewColumn> {
     vec![
-        make_device_column(),
+        make_device_column(view),
         make_column("类型", |row| row.class.clone()),
         make_column("详情", |row| row.subtitle.clone()),
     ]
@@ -134,9 +134,10 @@ fn icon_for(class: &str, name: &str, desc: &str) -> &'static str {
     }
 }
 
-fn make_device_column() -> gtk::ColumnViewColumn {
+fn make_device_column(view: &gtk::ColumnView) -> gtk::ColumnViewColumn {
     let factory = gtk::SignalListItemFactory::new();
-    factory.connect_setup(|_, item| {
+    let view = view.clone();
+    factory.connect_setup(move |_, item| {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         row.set_margin_start(8);
         row.set_margin_end(8);
@@ -149,7 +150,7 @@ fn make_device_column() -> gtk::ColumnViewColumn {
         row.append(&label);
         if let Some(list_item) = item.downcast_ref::<gtk::ListItem>() {
             list_item.set_child(Some(&row));
-            super::row_context::attach(&row, list_item);
+            super::row_context::attach(&row, list_item, &view);
         }
     });
     factory.connect_bind(|_, item| {

@@ -8,11 +8,12 @@ use gtk4 as gtk;
 
 use super::device_list::RowData;
 
-pub fn attach(row: &gtk::Box, list_item: &gtk::ListItem) {
+pub fn attach(row: &gtk::Box, list_item: &gtk::ListItem, view: &gtk::ColumnView) {
     let gesture = gtk::GestureClick::new();
     gesture.set_button(3);
     gesture.set_propagation_phase(gtk::PropagationPhase::Capture);
     let row_widget = row.clone();
+    let view = view.clone();
     let item = list_item.clone();
     gesture.connect_pressed(move |gesture, _n, x, y| {
         let Some(object) = item.item() else {
@@ -23,9 +24,20 @@ pub fn attach(row: &gtk::Box, list_item: &gtk::ListItem) {
         };
         let data = (*boxed.borrow::<RowData>()).clone();
 
+        // 以稳定的 ColumnView 作为 Popover parent：行可能在列表滚动时被回收，
+        // 以行控件为 parent 会产生悬垂并在后续事件中崩溃。
+        #[allow(deprecated)] // GTK4.12 起建议用 compute_point，但此 API 仍可用
+        let offset = row_widget
+            .translate_coordinates(&view, 0.0, 0.0)
+            .unwrap_or((0.0, 0.0));
         let popover = gtk::Popover::new();
-        popover.set_parent(&row_widget);
-        popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        popover.set_parent(&view);
+        popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(
+            offset.0 as i32 + x as i32,
+            offset.1 as i32 + y as i32,
+            1,
+            1,
+        )));
         let menu = gtk::Box::new(gtk::Orientation::Vertical, 2);
         menu.add_css_class("context-menu");
 

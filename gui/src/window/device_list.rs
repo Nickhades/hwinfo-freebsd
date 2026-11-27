@@ -30,7 +30,7 @@ impl RowsView {
         view.set_show_row_separators(true);
         view.set_show_column_separators(false);
         view.add_css_class("panel");
-        for column in super::device_rows::columns() {
+        for column in super::device_rows::columns(&view) {
             view.append_column(&column);
         }
         Self {

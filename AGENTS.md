@@ -282,6 +282,12 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - **验证**：`cargo fmt/clippy -D warnings` 全 workspace 通过；25 项非 root 测试全绿；
   截图见 `docs/screenshots/gui-{light,dark,sensors,devices,storage}.png`。
   未推送 GitHub（避免再次触发 Actions 通知）；用户确认后再 `git push`。
+- **崩溃修复（2026-11-28 02:30 SIGBUS）**：root 下 `sudo ./hwinfo-gui` 运行约 2 分钟后
+  `SIGBUS`（`/var/log/messages`：pid 17336 hwinfo-gui signal 10）。定位为右键 Popover
+  曾以**行控件**为 parent，列表滚动回收行时产生悬垂。已改为 parent 到稳定的
+  `ColumnView`，并用 `translate_coordinates` 计算弹窗位置；修复后 root 实例做
+  “右键 → 弹窗打开 → 滚动回收行 → 切 Tab” 压力测试存活。改 GUI 代码时注意：
+  **不要覆盖正在运行的二进制**（会 SIGBUS/映射失效），构建前先 `pkill hwinfo-gui`。
 
 ### root 验收实测（2026-11-27，`sudo -n`）
 
