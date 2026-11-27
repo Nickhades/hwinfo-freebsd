@@ -490,9 +490,11 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - Tab 概览/传感器/设备/存储；设备树按真实父子缩进；传感器 1s 刷新；
   详情面板含 PCI/NVMe/SMART/协议栈；`l` 中英切换、`r` 重采、`?` 帮助、`q` 退出。
 - 依赖 `ratatui 0.29` + `crossterm 0.28`（均 MIT/Apache 兼容，不引入 GPL）。
-- 文件：`tui/mod 109`、`state 228`、`ui 196`、`ui_detail 215`、`ui_overview 148`、
-  `ui_panels 118`，全部 ≤250。
+- 文件：`tui/mod 112`、`state 217`、`devices 82`、`ui 199`、`ui_detail 215`、
+  `ui_overview 237`、`ui_system 83`、`ui_panels 118`，全部 ≤250。
 - 实测 pty 启动/Tab/帮助/q 退出无 panic；`--no-tui` 文本路径继续由 34 项测试覆盖。
+- v5.2.1 调优：概览卡固定 6 行、设备树默认过滤内部节点（`a` 展开）、传感器按类型排序、
+  容量一位小数；截图 `tui-overview.png`。
 
 ### CLI 富仪表盘 + 双语（v5.1.0，本地）
 

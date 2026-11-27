@@ -1,11 +1,12 @@
 //! TUI 状态：Tab、树形设备行、选择/滚动、刷新与语言。
 
-use std::collections::HashMap;
 use std::time::Instant;
 
 use core_rs::i18n::{self, Lang};
 use core_rs::model::{DeviceClass, HardwareModel, SensorKind};
 use core_rs::tree::DeviceTree;
+
+use super::devices::{flatten, DeviceRow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -35,19 +36,12 @@ impl Tab {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct DeviceRow {
-    pub index: usize,
-    pub depth: usize,
-    pub name: String,
-    pub class: &'static str,
-}
-
 pub struct App {
     pub model: HardwareModel,
     pub tab: Tab,
     pub selected: usize,
     pub devices: Vec<DeviceRow>,
+    pub show_all: bool,
     pub show_help: bool,
     pub status: String,
     pub last_sensor: Instant,
@@ -56,12 +50,15 @@ pub struct App {
 
 impl App {
     pub fn new(model: HardwareModel) -> Self {
-        let devices = flatten(&model);
+        let devices = flatten(&model, false);
+        let mut model = model;
+        sort_sensors(&mut model.sensors);
         Self {
             model,
             tab: Tab::Overview,
             selected: 0,
             devices,
+            show_all: false,
             show_help: false,
             status: i18n::tr("就绪 · ? 帮助 · q 退出", "ready · ? help · q quit").to_owned(),
             last_sensor: Instant::now(),
@@ -142,15 +139,33 @@ impl App {
     pub fn update_sensors(&mut self) {
         if let Ok(sensors) = core_rs::collector::sensors::collect() {
             self.model.sensors = sensors;
+            sort_sensors(&mut self.model.sensors);
             self.last_sensor = Instant::now();
         }
+    }
+
+    pub fn toggle_show_all(&mut self) {
+        self.show_all = !self.show_all;
+        self.devices = flatten(&self.model, self.show_all);
+        self.selected = 0;
+        self.status = if self.show_all {
+            i18n::tr("显示全部内部节点", "showing internal nodes").to_owned()
+        } else {
+            i18n::tr(
+                "仅显示有效设备（a 可展开内部节点）",
+                "showing meaningful devices (a for all)",
+            )
+            .to_owned()
+        };
     }
 
     pub fn refresh_all(&mut self) {
         match DeviceTree::new().and_then(|tree| core_rs::collector::collect(&tree)) {
             Ok(model) => {
+                let mut model = model;
+                sort_sensors(&mut model.sensors);
                 self.model = model;
-                self.devices = flatten(&self.model);
+                self.devices = flatten(&self.model, self.show_all);
                 self.selected = self.selected.min(self.current_len().saturating_sub(1));
                 self.status = i18n::tr("已重新采集", "recollected").to_owned();
             }
@@ -159,47 +174,21 @@ impl App {
     }
 }
 
-fn flatten(model: &HardwareModel) -> Vec<DeviceRow> {
-    let mut children: HashMap<usize, Vec<usize>> = HashMap::new();
-    let mut roots = Vec::new();
-    for (index, device) in model.devices.iter().enumerate() {
-        match device.parent.map(|parent| parent as usize) {
-            Some(parent) if parent < model.devices.len() => {
-                children.entry(parent).or_default().push(index)
-            }
-            _ => roots.push(index),
-        }
-    }
-    let mut rows = Vec::with_capacity(model.devices.len());
-    for root in roots {
-        push_node(model, root, 0, &children, &mut rows);
-    }
-    rows
+pub fn sort_sensors(sensors: &mut [core_rs::model::SensorReading]) {
+    sensors.sort_by(|a, b| {
+        sensor_priority(a.kind)
+            .cmp(&sensor_priority(b.kind))
+            .then_with(|| a.name.cmp(&b.name))
+    });
 }
 
-fn push_node(
-    model: &HardwareModel,
-    index: usize,
-    depth: usize,
-    children: &HashMap<usize, Vec<usize>>,
-    rows: &mut Vec<DeviceRow>,
-) {
-    let Some(device) = model.devices.get(index) else {
-        return;
-    };
-    rows.push(DeviceRow {
-        index,
-        depth,
-        name: device
-            .name
-            .clone()
-            .unwrap_or_else(|| "(unnamed)".to_owned()),
-        class: device.class.as_str(),
-    });
-    if let Some(kids) = children.get(&index) {
-        for child in kids {
-            push_node(model, *child, depth + 1, children, rows);
-        }
+fn sensor_priority(kind: SensorKind) -> u8 {
+    match kind {
+        SensorKind::Temperature => 0,
+        SensorKind::Fan => 1,
+        SensorKind::Frequency => 2,
+        SensorKind::Voltage => 3,
+        SensorKind::Other => 4,
     }
 }
 

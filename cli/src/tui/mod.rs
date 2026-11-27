@@ -1,10 +1,12 @@
 //! 全屏交互 TUI（ratatui + crossterm）：Tab / 方向键 / 实时传感器 / 语言切换。
 
+mod devices;
 mod state;
 mod ui;
 mod ui_detail;
 mod ui_overview;
 mod ui_panels;
+mod ui_system;
 
 use std::io::{self, Stdout};
 use std::time::Duration;
@@ -94,6 +96,7 @@ fn handle_key(app: &mut App, key: KeyEvent) -> bool {
         KeyCode::Char('3') => app.switch_tab(Tab::Devices),
         KeyCode::Char('4') => app.switch_tab(Tab::Storage),
         KeyCode::Char('l') => app.toggle_language(),
+        KeyCode::Char('a') => app.toggle_show_all(),
         KeyCode::Char('r') => app.refresh_all(),
         KeyCode::Char('g') => app.select_first(),
         KeyCode::Char('G') => app.select_last(),

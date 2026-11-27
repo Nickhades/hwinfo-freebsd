@@ -82,7 +82,8 @@ hwinfo --tui --lang en # 英文 TUI
 | `?` | 快捷键帮助 |
 | `q` / `Esc` | 退出 |
 
-TUI 有健康摘要卡、实时传感器（1s）、设备总线树、存储协议栈/SMART、详情面板与状态栏。
+TUI 有固定高度健康摘要卡、实时传感器（1s）、默认过滤内部节点的设备树、存储协议栈/SMART、详情面板与状态栏。
+![TUI overview](docs/screenshots/tui-overview.png)
 
 ## CLI 文本仪表盘
 
@@ -110,7 +111,7 @@ hwinfo --export report.txt                    # HWiNFO 风格报告
 ### 一键安装（预编译 release）
 
 ```sh
-curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.2.0/install.sh -o install.sh
+curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.2.1/install.sh -o install.sh
 sudo sh install.sh
 ```
 

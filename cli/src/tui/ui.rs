@@ -80,6 +80,8 @@ fn footer(frame: &mut Frame<'_>, app: &App, area: Rect) {
         Span::raw(format!("{}  ", tr("重采", "refresh"))),
         Span::styled(" l ", Style::default().fg(Color::Black).bg(Color::DarkGray)),
         Span::raw(format!("{}  ", tr("语言", "language"))),
+        Span::styled(" a ", Style::default().fg(Color::Black).bg(Color::DarkGray)),
+        Span::raw(format!("{}  ", tr("内部", "all"))),
         Span::styled(" ? ", Style::default().fg(Color::Black).bg(Color::DarkGray)),
         Span::raw(format!("{}  ", tr("帮助", "help"))),
         Span::styled(" q ", Style::default().fg(Color::Black).bg(Color::DarkGray)),
