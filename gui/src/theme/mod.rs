@@ -95,6 +95,9 @@ progressbar progress { background-color: @accent; border-radius: 4px; }
 .warn { color: @warn; }
 .bad { color: @bad; }
 .device-icon { opacity: 0.85; }
+.detail-grid { margin-top: 4px; }
+.detail-grid .field-name { font-size: 11px; }
+.detail-grid .field-value { font-size: 13px; }
 .tree-child { border-left: 1px dashed alpha(@border, 0.85); padding-left: 2px; }
 .breadcrumb { color: @fg-dim; font-size: 12px; padding: 2px 0 6px 0; }
 .protocol-stack { background-color: alpha(@bg-base, 0.35); border-radius: 6px; padding: 6px 8px; margin: 2px 0; }

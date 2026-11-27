@@ -121,6 +121,7 @@ pub fn connect_header(state: &Rc<AppState>, header: &Header, window: &gtk::Appli
                                 label_for_events.set_visible(false);
                                 state_for_events
                                     .status
+                                    .summary
                                     .set_text(&format!("CSV 记录已停止：{error}"));
                             }
                         });
@@ -128,7 +129,10 @@ pub fn connect_header(state: &Rc<AppState>, header: &Header, window: &gtk::Appli
                     Err(error) => {
                         button.set_active(false);
                         label.set_visible(false);
-                        state.status.set_text(&format!("CSV 记录启动失败：{error}"));
+                        state
+                            .status
+                            .summary
+                            .set_text(&format!("CSV 记录启动失败：{error}"));
                     }
                 }
             });

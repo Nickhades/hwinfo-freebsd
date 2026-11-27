@@ -5,32 +5,39 @@ use gtk4 as gtk;
 
 use core_rs::model::CpuInfo;
 
-use super::detail_common::{format_bytes, line, section};
+use super::detail_common::{field_grid, format_bytes, grid_cell, section};
 
 pub fn render(container: &gtk::Box, cpu: &CpuInfo) {
     container.append(&section("CPUID 深度"));
-    container.append(&line("厂商", &cpu.vendor));
-    container.append(&line("品牌", &cpu.brand));
-    container.append(&line(
+    let grid = field_grid(3);
+    grid_cell(&grid, "厂商", &cpu.vendor, 0, 0, 1);
+    grid_cell(&grid, "品牌", &cpu.brand, 1, 0, 2);
+    grid_cell(
+        &grid,
         "家族/型号/步进",
         &format!(
-            "family 0x{:02x} · model 0x{:02x} · stepping {}",
+            "0x{:02x} / 0x{:02x} / {}",
             cpu.family, cpu.model, cpu.stepping
         ),
-    ));
-    container.append(&line(
+        0,
+        1,
+        1,
+    );
+    grid_cell(
+        &grid,
         "微码 revision",
         &match cpu.microcode {
-            Some(revision) => format!("{revision:#x} ({revision})"),
-            None => "需要 root（/dev/cpuctl0）".to_owned(),
+            Some(revision) => format!("{revision:#x}"),
+            None => "需 root / cpuctl".to_owned(),
         },
-    ));
+        1,
+        1,
+        1,
+    );
     if let (Some(base), Some(max)) = (cpu.base_mhz, cpu.max_mhz) {
-        container.append(&line(
-            "频率",
-            &format!("基础 {base} MHz · 最大 {max} MHz（CPUID 0x16）"),
-        ));
+        grid_cell(&grid, "频率", &format!("{base}–{max} MHz"), 2, 1, 1);
     }
+    container.append(&grid);
 
     if !cpu.features.is_empty() {
         container.append(&section("指令集"));
@@ -44,23 +51,28 @@ pub fn render(container: &gtk::Box, cpu: &CpuInfo) {
 
     if !cpu.caches.is_empty() {
         container.append(&section("缓存"));
-        for cache in &cpu.caches {
+        let cache_grid = field_grid(3);
+        for (index, cache) in cpu.caches.iter().enumerate() {
             let kind = match cache.kind.as_str() {
                 "Data" => "数据",
                 "Instruction" => "指令",
                 "Unified" => "统一",
                 other => other,
             };
-            container.append(&line(
+            grid_cell(
+                &cache_grid,
                 &format!("L{} {kind}", cache.level),
                 &format!(
-                    "{} · {} 路 · {}B line · {} 个逻辑核共享",
+                    "{} · {} 路 · {}B line",
                     format_bytes(cache.size_bytes),
                     cache.ways,
-                    cache.line_size,
-                    cache.shared_by
+                    cache.line_size
                 ),
-            ));
+                (index % 3) as i32,
+                (index / 3) as i32,
+                1,
+            );
         }
+        container.append(&cache_grid);
     }
 }

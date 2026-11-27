@@ -1,23 +1,150 @@
-//! 底部状态栏：摘要文本、模式判断（全量 / 受限）与 root 提示 Popover。
+//! 底部全局状态栏：采集摘要 + CPU/GPU/内存/电池/REC 实时心跳。
 
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use core_rs::model::HardwareModel;
+use core_rs::model::{BatteryInfo, GpuInfo, HardwareModel, SensorKind, SensorReading};
 
-/// 构建状态栏（点击弹出“以 root 运行”提示，非模态 Popover）。
-pub fn build() -> gtk::Label {
-    let status = gtk::Label::new(Some("正在采集设备树…"));
-    status.set_xalign(0.0);
-    status.add_css_class("status-bar");
-    let status_for_hint = status.clone();
-    let gesture = gtk::GestureClick::new();
-    gesture.connect_released(move |_, _, _, _| show_root_hint(&status_for_hint));
-    status.add_controller(gesture);
-    status
+pub struct StatusBar {
+    pub root: gtk::Box,
+    pub summary: gtk::Label,
+    cpu: gtk::Label,
+    gpu: gtk::Label,
+    memory: gtk::Label,
+    battery: gtk::Label,
+    pub record: gtk::Label,
 }
 
-/// 状态栏摘要：模式前缀（全量 / 受限）+ 关键计数。
+pub fn build() -> StatusBar {
+    let root = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    root.add_css_class("status-row");
+    let summary = gtk::Label::new(Some("正在采集设备树…"));
+    summary.set_xalign(0.0);
+    summary.set_hexpand(true);
+    summary.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    summary.add_css_class("status-bar");
+    let gesture = gtk::GestureClick::new();
+    let summary_for_hint = summary.clone();
+    gesture.connect_released(move |_, _, _, _| super::root_hint::show(&summary_for_hint));
+    summary.add_controller(gesture);
+    root.append(&summary);
+
+    let separator = gtk::Separator::new(gtk::Orientation::Vertical);
+    separator.set_margin_top(2);
+    separator.set_margin_bottom(2);
+    root.append(&separator);
+
+    let cpu = live_label("CPU —");
+    let gpu = live_label("GPU —");
+    let memory = live_label("内存 —");
+    let battery = live_label("电池 —");
+    let record = live_label("● REC");
+    record.add_css_class("record-label");
+    record.set_visible(false);
+    for label in [&cpu, &gpu, &memory, &battery, &record] {
+        root.append(label);
+    }
+
+    StatusBar {
+        root,
+        summary,
+        cpu,
+        gpu,
+        memory,
+        battery,
+        record,
+    }
+}
+
+fn live_label(text: &str) -> gtk::Label {
+    let label = gtk::Label::new(Some(text));
+    label.add_css_class("status-live");
+    label
+}
+
+/// 1s 心跳更新；CPU/GPU 温度超标时原地变色，不重建控件。
+pub fn update_live(
+    bar: &StatusBar,
+    sensors: &[SensorReading],
+    gpu: Option<&GpuInfo>,
+    battery: Option<&BatteryInfo>,
+    installed_memory: u64,
+    recording: Option<&str>,
+) {
+    let cpu_temps: Vec<f64> = sensors
+        .iter()
+        .filter(|sensor| {
+            sensor.kind == SensorKind::Temperature && sensor.name.starts_with("dev.cpu.")
+        })
+        .map(|sensor| sensor.value)
+        .collect();
+    if cpu_temps.is_empty() {
+        bar.cpu.set_text("CPU —");
+        clear_temp_class(&bar.cpu);
+    } else {
+        let avg = cpu_temps.iter().sum::<f64>() / cpu_temps.len() as f64;
+        bar.cpu.set_text(&format!("CPU {avg:.1}°C"));
+        set_temp_class(&bar.cpu, avg);
+    }
+
+    match gpu.and_then(|gpu| gpu.temp_c) {
+        Some(temp) => {
+            bar.gpu.set_text(&format!("GPU {temp:.1}°C"));
+            set_temp_class(&bar.gpu, f64::from(temp));
+        }
+        None => {
+            bar.gpu.set_text("GPU —");
+            clear_temp_class(&bar.gpu);
+        }
+    }
+
+    bar.memory.set_text(&if installed_memory == 0 {
+        "内存 —".to_owned()
+    } else {
+        format!(
+            "内存 {}",
+            super::super::widgets::detail_common::format_bytes(installed_memory)
+        )
+    });
+
+    match battery.and_then(|battery| battery.capacity_percent) {
+        Some(percent) => bar.battery.set_text(&format!(
+            "电池 {percent:.0}%{}",
+            if battery.is_some_and(|battery| battery.charging) {
+                " ⚡"
+            } else {
+                ""
+            }
+        )),
+        None => bar.battery.set_text("电池 —"),
+    }
+
+    match recording {
+        Some(text) => {
+            bar.record.set_text(&format!("● {text}"));
+            bar.record.set_visible(true);
+        }
+        None => bar.record.set_visible(false),
+    }
+}
+
+fn set_temp_class(label: &gtk::Label, value: f64) {
+    clear_temp_class(label);
+    label.add_css_class(if value < 60.0 {
+        "good"
+    } else if value < 80.0 {
+        "warn"
+    } else {
+        "bad"
+    });
+}
+
+fn clear_temp_class(label: &gtk::Label) {
+    for class in ["good", "warn", "bad"] {
+        label.remove_css_class(class);
+    }
+}
+
 pub fn summary_text(model: &HardwareModel) -> String {
     let smbios_full = model
         .smbios
@@ -27,7 +154,6 @@ pub fn summary_text(model: &HardwareModel) -> String {
     let mode = if smbios_full && usb_ready {
         "全量模式".to_owned()
     } else {
-        // 缺失统计：SMBIOS 非全表 + USB 为空 + 带降级说明的设备数（最多计 3 台）。
         let mut missing = 0usize;
         if !smbios_full {
             missing += 1;
@@ -54,38 +180,11 @@ pub fn summary_text(model: &HardwareModel) -> String {
             )
         })
         .unwrap_or_else(|| "SMBIOS 不可用".to_owned());
-    let battery = model
-        .battery
-        .as_ref()
-        .map(|battery| {
-            let icon = if battery.charging { "⚡🔋" } else { "🔋" };
-            format!(" · {icon}{:.0}%", battery.capacity_percent.unwrap_or(0.0))
-        })
-        .unwrap_or_default();
     format!(
-        "{mode} · {} 设备 · {} 传感器 · {} 网络接口 · {} USB{battery} · {smbios}",
+        "{mode} · {} 设备 · {} 传感器 · {} 网络接口 · {} USB · {smbios}",
         model.len(),
         model.sensors.len(),
         model.networks.len(),
-        model.usb_devices.len(),
+        model.usb_devices.len()
     )
-}
-
-/// 点击状态栏时在状态栏上方弹出的 root 运行提示（非模态 Popover）。
-fn show_root_hint(parent: &gtk::Label) {
-    let popover = gtk::Popover::new();
-    popover.set_parent(parent);
-    popover.set_position(gtk::PositionType::Top);
-    popover.set_has_arrow(true);
-    let label = gtk::Label::new(Some(
-        "以 root 运行可获得完整深度信息：\nsudo target/debug/hwinfo-gui",
-    ));
-    label.set_xalign(0.0);
-    label.set_margin_top(10);
-    label.set_margin_bottom(10);
-    label.set_margin_start(12);
-    label.set_margin_end(12);
-    popover.set_child(Some(&label));
-    popover.connect_closed(|popover| popover.unparent());
-    popover.popup();
 }

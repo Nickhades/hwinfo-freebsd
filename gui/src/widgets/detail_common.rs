@@ -83,3 +83,33 @@ pub fn format_bytes(bytes: u64) -> String {
         format!("{value:.1} {}", UNITS[unit])
     }
 }
+
+/// 高密度字段网格：2/3 列 key-value 卡片，横向对齐。
+pub fn field_grid(columns: i32) -> gtk::Grid {
+    let grid = gtk::Grid::builder()
+        .column_spacing(18)
+        .row_spacing(6)
+        .column_homogeneous(true)
+        .build();
+    grid.add_css_class("detail-grid");
+    grid.set_margin_top(4);
+    grid.set_margin_bottom(4);
+    let _ = columns;
+    grid
+}
+
+/// 网格单元：浅灰 key + 可选择 value；colspan 允许长字段跨列。
+pub fn grid_cell(grid: &gtk::Grid, key: &str, value: &str, column: i32, row: i32, colspan: i32) {
+    let cell = gtk::Box::new(gtk::Orientation::Vertical, 1);
+    let key_label = gtk::Label::new(Some(key));
+    key_label.set_xalign(0.0);
+    key_label.add_css_class("field-name");
+    let value_label = gtk::Label::new(Some(value));
+    value_label.set_xalign(0.0);
+    value_label.set_wrap(true);
+    value_label.set_selectable(true);
+    value_label.add_css_class("field-value");
+    cell.append(&key_label);
+    cell.append(&value_label);
+    grid.attach(&cell, column, row, colspan.max(1), 1);
+}

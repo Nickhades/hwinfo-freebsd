@@ -22,6 +22,7 @@ use crate::widgets::pinned_card::PinnedCard;
 use crate::widgets::sensor_card::SensorCard;
 use crate::widgets::sensor_page::SensorPage;
 use crate::window::device_list::{DeviceFilter, RowsView};
+use crate::window::status_bar::StatusBar;
 use crate::window::tabs::Tabs;
 use load::load_model;
 
@@ -34,6 +35,7 @@ mod device_list;
 mod device_rows;
 mod header;
 mod load;
+mod root_hint;
 mod row_context;
 mod state;
 mod status_bar;
@@ -55,7 +57,7 @@ pub struct AppState {
     show_all_switch: gtk::Switch,
     filter: gtk::DropDown,
     refresh_rate: gtk::DropDown,
-    status: gtk::Label,
+    status: StatusBar,
     provider: gtk::CssProvider,
     theme: RefCell<Theme>,
     model: RefCell<HardwareModel>,
@@ -113,7 +115,7 @@ pub fn build(app: &gtk::Application) {
     }
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     root.append(&stack);
-    root.append(&status);
+    root.append(&status.root);
     window.set_child(Some(&root));
     window.present();
 

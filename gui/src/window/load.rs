@@ -16,7 +16,7 @@ pub(super) fn load_model(state: Rc<AppState>) {
         return;
     }
     *state.loading_model.borrow_mut() = true;
-    state.status.set_text("正在采集设备树…");
+    state.status.summary.set_text("正在采集设备树…");
     let (sender, receiver) = async_channel::bounded::<Result<HardwareModel, String>>(1);
     std::thread::spawn(move || {
         let result = DeviceTree::new()
@@ -29,11 +29,11 @@ pub(super) fn load_model(state: Rc<AppState>) {
             Ok(Ok(model)) => state.apply_model(model),
             Ok(Err(err)) => {
                 *state.loading_model.borrow_mut() = false;
-                state.status.set_text(&format!("采集失败：{err}"));
+                state.status.summary.set_text(&format!("采集失败：{err}"));
             }
             Err(_) => {
                 *state.loading_model.borrow_mut() = false;
-                state.status.set_text("采集通道已关闭");
+                state.status.summary.set_text("采集通道已关闭");
             }
         }
     });

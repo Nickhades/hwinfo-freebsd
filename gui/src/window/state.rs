@@ -25,7 +25,9 @@ impl AppState {
         ));
         storage_page::build_page(&self.storage_box, &model);
         *self.sensor_cards.borrow_mut() = detail_panel::overview(&self.detail, &model);
-        self.status.set_text(&status_bar::summary_text(&model));
+        self.status
+            .summary
+            .set_text(&status_bar::summary_text(&model));
         self.device_count.set(model.len());
         *self.model.borrow_mut() = model;
         *self.loading_model.borrow_mut() = false;
@@ -75,6 +77,11 @@ impl AppState {
             card.update(sensors, &self.pinned.borrow());
         }
 
+        let recording = self
+            .recorder
+            .borrow()
+            .as_ref()
+            .map(|recorder| recorder.elapsed_label());
         if let Some(recorder) = self.recorder.borrow().as_ref() {
             self.record_label.set_text(&recorder.elapsed_label());
             if logger::should_sample(self.last_log.get()) {
@@ -84,6 +91,14 @@ impl AppState {
                 self.last_log.set(Some(Instant::now()));
             }
         }
+        status_bar::update_live(
+            &self.status,
+            sensors,
+            gpu.as_ref(),
+            battery.as_ref(),
+            installed_memory(&self.model.borrow()),
+            recording.as_deref(),
+        );
 
         let cards = self.sensor_cards.borrow();
         for (name, card) in cards.iter() {
@@ -187,4 +202,19 @@ fn temp_status(value: f64) -> &'static str {
     } else {
         "bad"
     }
+}
+
+fn installed_memory(model: &HardwareModel) -> u64 {
+    model
+        .smbios
+        .as_ref()
+        .map(|smbios| {
+            smbios
+                .memory
+                .iter()
+                .filter(|memory| memory.installed)
+                .map(|memory| memory.size_bytes)
+                .sum()
+        })
+        .unwrap_or(0)
 }

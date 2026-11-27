@@ -43,6 +43,8 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **UI v5（v3.6 开发中）**：设备页实时搜索（名称/描述/驱动/PNP ID），统一 SVG 线框图标，
   子节点虚线层级；传感器 60s 图支持悬浮十字准星 + 全序列 Tooltip；传感器行图钉可 Pin 到
   概览“自定义监控”，复用 1s 数据流并写入 `config.ini`。
+- **高密度详情（v5.0）**：CPU/PCI/NVMe 详情改为 2–3 列 `gtk::Grid`，key 浅灰、
+  value 可选择加粗；底部全局状态栏常驻 CPU/GPU/内存/电池/REC 心跳。
 - **CSV 日志（v3.6）**：顶栏红色录制按钮 → 选择路径 → 后台线程每秒写
   `Timestamp,CPU_Avg_Temp,GPU_Temp,GPU_Load,VRAM_Used,Battery_Pct,Power_Draw`；
   顶栏显示 `REC 00:12:34`，写失败回状态栏提示。

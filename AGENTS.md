@@ -109,9 +109,9 @@ gui/src/{main,app}.rs,
                       system_info_card,
                       nvme_health,overview_page,sensor_page,storage_page,storage_protocol,
                       detail_common,detail_cpu,detail_cpu_group,detail_device,
-                      detail_overview,detail_usb,detail_storage}.rs}
+                      detail_device_deep,detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar}.png
 docs/ROADMAP.md
 README.en.md
 .github/workflows/ci.yml
@@ -440,6 +440,17 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - 文件：`pinned_card 100`、`sensor_pin 33`、`sensor_page 199`、`overview_page 198`。
 - 截图：`gui-v5-search.png`、`gui-v5-chart-hover.png`、`gui-v5-pinned.png`。
 - **未做**：HeaderBar 菜单、右侧 Grid 化详情、底部全局状态栏。
+
+### UI v5 第二批：Grid 详情 + 全局状态栏（v5.0，本地）
+
+- 详情面板：`detail_common::field_grid/grid_cell` 提供 2–3 列 key/value 网格；
+  CPU 厂商/品牌/步进/微码/频率、缓存、指令集改为横向 Grid；
+  PCI/NVMe 深层区块拆到 `detail_device_deep.rs` 并用 Grid（BAR 两列、link 并排）。
+  `detail_device.rs` 从 220 行降到 91 行，`detail_device_deep 175`，均 ≤200。
+- 底部状态栏：`status_bar::StatusBar` 由摘要 + `CPU/GPU/内存/电池/REC` live Label 组成；
+  复用 1s `update_live_sensors`，温度超标直接换色；REC 只在录制时显示；
+  root 提示 Popover 拆到 `window/root_hint.rs`，status_bar 190 行。
+- 截图：`gui-v5-cpu-grid.png`、`gui-v5-statusbar.png`。
 
 ### CSV Logging（v3.6，本地）
 
