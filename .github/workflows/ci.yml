@@ -24,7 +24,7 @@ jobs:
           prepare: |
             pkg install -y bash curl pkgconf cmake ninja llvm19 gtk4 bzip2
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup.sh
-            sh /tmp/rustup.sh -y --profile minimal --default-toolchain 1.100.0 --component rustfmt clippy
+            sh /tmp/rustup.sh -y --profile minimal --default-toolchain 1.100.0 --component rustfmt --component clippy
           run: |
             . "$HOME/.cargo/env"
             export LIBCLANG_PATH=/usr/local/llvm19/lib
