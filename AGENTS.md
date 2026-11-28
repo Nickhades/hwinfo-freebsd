@@ -109,10 +109,12 @@ gui/src/{main,app}.rs,
                       sensor_chart,sensor_bars,multi_chart_hover,metric_card,distribution,
                       system_info_card,
                       nvme_health,overview_page,sensor_page,storage_page,storage_protocol,
+                      summary_page,summary_cards,summary_inventory,summary_extra,
+                      sensor_table,sensor_table_format,overview_metrics,
                       detail_common,detail_cpu,detail_cpu_group,detail_device,
                       detail_device_deep,detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar,gui-v5-en-overview,gui-v5-en-storage}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar,gui-v5-en-overview,gui-v5-en-storage,gui-v5-summary,gui-v5-sensor-table,gui-v5-detail-frame}.png
 install.sh                          # FreeBSD 一键安装/依赖检查/下载校验/卸载
 docs/ROADMAP.md
 README.en.md
@@ -482,6 +484,20 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   GUI 36 次 Tab 切换 + 5 次刷新（无 ASan/UBSan 报告）；普通 `cargo test` 仍 28 项全绿。
 - 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
   LeakSanitizer 在 FreeBSD 当前不可用。
+
+### HWiNFO 风格 UI（v5.3.0，本地）
+
+- 默认“摘要”Tab：`summary_page` + `summary_cards/inventory/extra`，Frame+Grid 卡片矩阵
+  （CPU / 平台 / GPU / 内存 / 存储 / 网络 / USB / 传感器 / 健康），默认页改为 summary。
+- 传感器页：`sensor_table` 表头 `名称|当前|最小|最大|平均|进度条|Pin`，1s 采样累计 min/max/avg；
+  `sensor_table_format` 负责值格式/状态色/归一化；CSS 4px 极细 progressbar。
+- 详情：`detail_common::frame` 把基本信息/CPUID/缓存/PCI 配置空间/NVMe SMART 包成
+  Frame 分组，替换裸 section+Grid；`section`/`line`/`muted` 统一走 i18n。
+- 图表：`multi_chart` 背景改 4 条水平网格线；已有包络面积填充保留。
+- 文件：`summary_page 42`、`summary_cards 200`、`summary_inventory 112`、`summary_extra 133`、
+  `sensor_table 163`、`sensor_table_format 81`、`overview_metrics 45`、`overview_page 169`、
+  `window/build 199`、`window/mod 85`，均达标。
+- 截图：`gui-v5-summary.png`、`gui-v5-sensor-table.png`、`gui-v5-detail-frame.png`。
 
 ### GUI SIGBUS 崩溃修复（v5.2.2）
 

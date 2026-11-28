@@ -5,7 +5,7 @@
 
 ## 前置条件
 
-- 项目已发布到你的 GitHub：`https://github.com/Nickhades/hwinfo-freebsd`，并打 tag `v5.2.2`；
+- 项目已发布到你的 GitHub：`https://github.com/Nickhades/hwinfo-freebsd`，并打 tag `v5.3.0`；
 - 本机有 `/usr/ports`（`portlint` 可选）；
 - Ports 版本足够新，包含 `USES=cargo`（13.x/14.x/15.x 均可）。
 

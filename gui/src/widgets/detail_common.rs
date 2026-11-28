@@ -24,7 +24,7 @@ pub fn title(text: &str) -> gtk::Label {
 
 /// 小节标题（强调色）。
 pub fn section(text: &str) -> gtk::Label {
-    let label = gtk::Label::new(Some(text));
+    let label = gtk::Label::new(Some(&i18n::text(text)));
     label.set_xalign(0.0);
     label.add_css_class("section-title");
     label
@@ -33,7 +33,7 @@ pub fn section(text: &str) -> gtk::Label {
 /// 字段行：左侧字段名（固定宽度）+ 右侧可选择文本。
 pub fn line(name: &str, value: &str) -> gtk::Box {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let key = gtk::Label::new(Some(name));
+    let key = gtk::Label::new(Some(&i18n::text(name)));
     key.set_xalign(0.0);
     key.set_width_chars(12);
     key.add_css_class("field-name");
@@ -50,7 +50,7 @@ pub fn line(name: &str, value: &str) -> gtk::Box {
 
 /// 黄色警告条（收集层降级说明）。
 pub fn warn(container: &gtk::Box, text: &str) {
-    let banner = gtk::Label::new(Some(&format!("⚠ {text}")));
+    let banner = gtk::Label::new(Some(&format!("⚠ {}", i18n::text(text))));
     banner.set_xalign(0.0);
     banner.set_wrap(true);
     banner.add_css_class("warn-banner");
@@ -85,6 +85,15 @@ pub fn format_bytes(bytes: u64) -> String {
     } else {
         format!("{value:.1} {}", UNITS[unit])
     }
+}
+
+/// 带标题边框的紧凑信息卡（HWiNFO 风格分组）。
+pub fn frame(container: &gtk::Box, title_text: &str, child: &impl IsA<gtk::Widget>) {
+    let text = i18n::text(title_text);
+    let frame = gtk::Frame::new(Some(&text));
+    frame.add_css_class("detail-frame");
+    frame.set_child(Some(child));
+    container.append(&frame);
 }
 
 /// 高密度字段网格：2/3 列 key-value 卡片，横向对齐。

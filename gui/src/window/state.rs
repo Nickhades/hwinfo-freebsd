@@ -9,12 +9,13 @@ use super::device_list::{RowData, RowKind};
 use super::status_bar;
 use super::{detail_panel, AppState};
 use crate::logger::{self, LogSample};
-use crate::widgets::{overview_page, sensor_page, storage_page};
+use crate::widgets::{overview_page, sensor_page, storage_page, summary_page};
 
 impl AppState {
     /// 采集完成：刷新设备列表、概览/传感器/存储页、状态栏并保存模型。
     pub(super) fn apply_model(&self, model: HardwareModel) {
         self.rows.populate(&model);
+        summary_page::build(&self.summary_box, &model);
         let overview = overview_page::build(&self.overview_box, &model, &self.pinned.borrow());
         *self.temp_card.borrow_mut() = overview.temp;
         *self.pinned_card.borrow_mut() = Some(overview.pinned);

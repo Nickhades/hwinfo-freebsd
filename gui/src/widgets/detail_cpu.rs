@@ -5,10 +5,9 @@ use gtk4 as gtk;
 
 use core_rs::model::CpuInfo;
 
-use super::detail_common::{field_grid, format_bytes, grid_cell, section};
+use super::detail_common::{field_grid, format_bytes, frame, grid_cell};
 
 pub fn render(container: &gtk::Box, cpu: &CpuInfo) {
-    container.append(&section("CPUID 深度"));
     let grid = field_grid(3);
     grid_cell(&grid, "厂商", &cpu.vendor, 0, 0, 1);
     grid_cell(&grid, "品牌", &cpu.brand, 1, 0, 2);
@@ -37,20 +36,18 @@ pub fn render(container: &gtk::Box, cpu: &CpuInfo) {
     if let (Some(base), Some(max)) = (cpu.base_mhz, cpu.max_mhz) {
         grid_cell(&grid, "频率", &format!("{base}–{max} MHz"), 2, 1, 1);
     }
-    container.append(&grid);
+    frame(container, "CPUID 深度", &grid);
 
     if !cpu.features.is_empty() {
-        container.append(&section("指令集"));
         let features = gtk::Label::new(Some(&cpu.features.join(" · ")));
         features.set_xalign(0.0);
         features.set_wrap(true);
         features.set_selectable(true);
         features.add_css_class("field-value");
-        container.append(&features);
+        frame(container, "指令集", &features);
     }
 
     if !cpu.caches.is_empty() {
-        container.append(&section("缓存"));
         let cache_grid = field_grid(3);
         for (index, cache) in cpu.caches.iter().enumerate() {
             let kind = match cache.kind.as_str() {
@@ -73,6 +70,6 @@ pub fn render(container: &gtk::Box, cpu: &CpuInfo) {
                 1,
             );
         }
-        container.append(&cache_grid);
+        frame(container, "缓存", &cache_grid);
     }
 }

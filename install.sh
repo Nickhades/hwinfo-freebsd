@@ -9,7 +9,7 @@
 #   sudo ./install.sh --uninstall
 set -eu
 
-VERSION="${HWINFO_VERSION:-v5.2.2}"
+VERSION="${HWINFO_VERSION:-v5.3.0}"
 PREFIX="${PREFIX:-/usr/local}"
 CLI_ONLY=0
 CHECK_ONLY=0

@@ -33,7 +33,7 @@ impl Default for Config {
         Self {
             width: 1180,
             height: 760,
-            tab: "overview".to_owned(),
+            tab: "summary".to_owned(),
             show_internal: false,
             filter: 0,
             refresh_index: 1,

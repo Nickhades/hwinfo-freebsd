@@ -11,7 +11,7 @@ use core_rs::DeviceTree;
 use super::AppState;
 
 /// 后台采集硬件模型并回主线程（`collect_base` 只做首屏基础信息）。
-pub(super) fn load_model(state: Rc<AppState>) {
+pub(crate) fn load_model(state: Rc<AppState>) {
     if state.closed.get() || *state.loading_model.borrow() {
         return;
     }

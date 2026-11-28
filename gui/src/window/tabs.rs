@@ -12,6 +12,7 @@ use core_rs::i18n::tr;
 pub struct Tabs {
     pub stack: gtk::Stack,
     pub switcher: gtk::StackSwitcher,
+    pub summary: gtk::Box,
     pub overview: gtk::Box,
     pub sensors: gtk::Box,
     pub storage: gtk::Box,
@@ -34,9 +35,11 @@ pub fn build() -> Tabs {
         .build();
     switcher.add_css_class("tab-switcher");
 
+    let summary = page_box();
     let overview = page_box();
     let sensors = page_box();
     let storage = page_box();
+    stack.add_titled(&scroll(&summary), Some("summary"), tr("摘要", "Summary"));
     stack.add_titled(&scroll(&overview), Some("overview"), tr("概览", "Overview"));
     stack.add_titled(&scroll(&sensors), Some("sensors"), tr("传感器", "Sensors"));
 
@@ -105,11 +108,12 @@ pub fn build() -> Tabs {
     stack.add_titled(&devices, Some("devices"), tr("设备", "Devices"));
     stack.add_titled(&scroll(&storage), Some("storage"), tr("存储", "Storage"));
 
-    stack.set_visible_child_name("overview");
+    stack.set_visible_child_name("summary");
 
     Tabs {
         stack,
         switcher,
+        summary,
         overview,
         sensors,
         storage,

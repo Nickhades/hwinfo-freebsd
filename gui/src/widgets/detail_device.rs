@@ -5,7 +5,7 @@ use gtk4 as gtk;
 
 use core_rs::model::HardwareModel;
 
-use super::detail_common::{field_grid, grid_cell, line, opt, section, title, warn};
+use super::detail_common::{field_grid, frame, grid_cell, line, opt, section, title, warn};
 use super::detail_cpu;
 use super::detail_device_deep;
 use super::detail_usb;
@@ -50,7 +50,7 @@ pub fn render(container: &gtk::Box, model: &HardwareModel, index: usize) {
             1,
         );
     }
-    container.append(&grid);
+    frame(container, "基本信息", &grid);
 
     if let Some(note) = &device.depth_note {
         warn(container, note);

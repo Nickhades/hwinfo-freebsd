@@ -85,7 +85,7 @@ progressbar trough { background-color: @border; border-radius: 4px; }
 progressbar progress { background-color: @accent; border-radius: 4px; }
 
 /* 仪表盘 / 传感器页 / 状态色（v2） */
-.dashboard { padding: 18px; }
+.dashboard { padding: 12px; }
 .card { background-color: @bg-panel; border: 1px solid @border; border-radius: 10px; padding: 12px; }
 .metric-card { min-height: 76px; }
 .metric-title { color: @fg-dim; font-size: 12px; }
@@ -98,6 +98,17 @@ progressbar progress { background-color: @accent; border-radius: 4px; }
 .detail-grid { margin-top: 4px; }
 .detail-grid .field-name { font-size: 11px; }
 .detail-grid .field-value { font-size: 13px; }
+.detail-frame { border: 1px solid @border; border-radius: 6px; margin: 4px 0; }
+.detail-frame > label { color: @accent; font-weight: bold; font-size: 12px; padding: 1px 6px; }
+.summary-grid { margin-top: 4px; }
+.summary-frame { border: 1px solid @border; border-radius: 8px; margin: 2px; }
+.summary-frame > label { color: @accent; font-weight: bold; font-size: 12px; padding: 1px 6px; }
+.summary-value { font-size: 12px; font-weight: 500; }
+.sensor-table { margin-top: 2px; }
+.sensor-table-header { color: @fg-dim; font-size: 10px; font-weight: bold; border-bottom: 1px solid @border; padding-bottom: 2px; }
+.sensor-progress { min-height: 4px; }
+progressbar.sensor-progress trough { min-height: 4px; border-radius: 2px; }
+progressbar.sensor-progress progress { min-height: 4px; border-radius: 2px; }
 .tree-child { border-left: 1px dashed alpha(@border, 0.85); padding-left: 2px; }
 .breadcrumb { color: @fg-dim; font-size: 12px; padding: 2px 0 6px 0; }
 .protocol-stack { background-color: alpha(@bg-base, 0.35); border-radius: 6px; padding: 6px 8px; margin: 2px 0; }

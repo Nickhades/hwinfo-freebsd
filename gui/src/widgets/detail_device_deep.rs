@@ -3,12 +3,11 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use super::detail_common::{field_grid, format_bytes, grid_cell, section};
+use super::detail_common::{field_grid, format_bytes, frame, grid_cell};
 use super::smart_bar::smart_bar;
 
 /// PCI 配置空间（ID / 类名 / BDF / PCIe 链路 / BAR）。
 pub fn render_pci(container: &gtk::Box, pci: &core_rs::model::PciInfo) {
-    container.append(&section("PCI 配置空间"));
     let grid = field_grid(2);
     grid_cell(
         &grid,
@@ -63,12 +62,11 @@ pub fn render_pci(container: &gtk::Box, pci: &core_rs::model::PciInfo) {
             1,
         );
     }
-    container.append(&grid);
+    frame(container, "PCI 配置空间", &grid);
 }
 
 /// NVMe 控制器 + SMART 健康页。
 pub fn render_nvme(container: &gtk::Box, nvme: &core_rs::model::NvmeDevice) {
-    container.append(&section("NVMe SMART"));
     let grid = field_grid(2);
     grid_cell(
         &grid,
@@ -142,7 +140,7 @@ pub fn render_nvme(container: &gtk::Box, nvme: &core_rs::model::NvmeDevice) {
         4,
         2,
     );
-    container.append(&grid);
+    frame(container, "NVMe SMART", &grid);
     container.append(&smart_bar(
         f64::from(nvme.smart.percentage_used) / 100.0,
         &format!("已用寿命 {}%", nvme.smart.percentage_used),

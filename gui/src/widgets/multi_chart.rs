@@ -105,8 +105,8 @@ fn draw(cr: &Context, width: i32, height: i32, series: &[Series], hovered: Optio
 
     // 三条水平参考线 + 右侧刻度（跟随动态范围）。
     cr.set_line_width(1.0);
-    for step in 0..=2 {
-        let ratio = step as f64 / 2.0;
+    for step in 0..=3 {
+        let ratio = step as f64 / 3.0;
         let y = h - pad - ratio * (h - pad * 2.0);
         cr.set_source_rgba(0.55, 0.58, 0.63, 0.18);
         cr.move_to(pad, y);
