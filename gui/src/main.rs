@@ -4,6 +4,7 @@
 //! 所有耗时采集都在后台线程，结果经 async-channel 回到主线程更新 UI。
 
 mod app;
+mod diagnostic;
 mod icon;
 mod logger;
 mod report;

@@ -5,7 +5,7 @@
 //! 页面内容由 `state` 在模型到达后填充，定时刷新在 `timers`。
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -75,6 +75,7 @@ pub struct AppState {
     recorder: RefCell<Option<CsvRecorder>>,
     last_log: Cell<Option<Instant>>,
     record_label: gtk::Label,
+    sensor_history: RefCell<VecDeque<crate::logger::LogSample>>,
     core_group_expanded: Rc<Cell<bool>>,
     load_group_expanded: Rc<Cell<bool>>,
     loading_model: RefCell<bool>,

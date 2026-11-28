@@ -102,7 +102,7 @@ core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke,m7_smoke,m8_smoke}.
 cli/src/{main.rs, output/{dashboard,devices,tables,storage_sections,smbios,stats,style}.rs,
          tui/{mod,state,ui,ui_detail,ui_overview,ui_panels}.rs}
 gui/src/{main,app}.rs,
-             report.rs, logger.rs, window/{mod,tabs,cpu_group,detail_panel,device_list,device_rows,
+             report.rs, diagnostic.rs, logger.rs, window/{mod,tabs,cpu_group,detail_panel,device_list,device_rows,
                      row_context,root_hint,focus,devd,wire,status_bar,state,header,timers,load}.rs,
              theme/{mod,light,dark}.rs, icon/mod.rs,
              widgets/{mod,battery_card,battery_trend,gpu_card,smart_bar,sensor_card,multi_chart,
@@ -485,6 +485,19 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   GUI 36 次 Tab 切换 + 5 次刷新（无 ASan/UBSan 报告）；普通 `cargo test` 仍 28 项全绿。
 - 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
   LeakSanitizer 在 FreeBSD 当前不可用。
+
+### 诊断 ZIP / 峰值谷值（v5.6.0，本地）
+
+- `diagnostic.rs`：`zip` crate（MIT）生成 `hwinfo_diag_*.zip`：
+  `system_summary.txt` / `system_summary_raw.txt`（可选）/ `topology.json` /
+  `sensors.csv`（最近 300 个 1s LogSample）/ `config.ini` / `metadata.json`。
+- 默认脱敏：SMBIOS 序列号、内存条序列号、USB serial → `***`；MAC 保留 OUI，后 3 字节 xx；
+  UI 勾选“包含原始序列号”才写 raw 摘要。导出在线程中执行，结果经 async-channel 回状态栏。
+- `AppState.sensor_history` 保存最近 300 个 `LogSample`，不依赖用户是否开启 CSV 录制。
+- `multi_chart_hover` 增加近 30s 峰值/谷值；暂停时刷新定时器停止，series 即冻结快照，
+  游标只读冻结数据，不查仍在推进的 buffer。
+- 新增测试：`peak_valley_in_window` 两项、`diagnostic` 脱敏/ZIP 两项；GUI 共 10 项。
+- 文件：`diagnostic 180`、`wire 228`、`multi_chart_hover 117`。
 
 ### 离群保护 / 两簇退化（v5.5.1，本地）
 

@@ -110,6 +110,10 @@ pub fn apply(state: &Rc<AppState>, cfg: &Config) {
     }
 }
 
+pub fn file_text() -> Option<String> {
+    fs::read_to_string(path()).ok()
+}
+
 pub fn save(state: &Rc<AppState>) {
     let mut cfg = Config {
         width: state.window.width().max(900),

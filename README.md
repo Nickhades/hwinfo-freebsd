@@ -57,6 +57,11 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
   重启保持；聚合纯函数 `aggregate_core_temps` 覆盖空数组/全同值/离群三种单测。
 - **离群保护（v5.5.1）**：均匀判定使用 `EPS=0.1`；离群核超过半数时自动退回
   `min~max` 区间带，不逐个点名；首帧无数据时显示 `CPU 核心组 · --°C`。
+- **诊断 ZIP（v5.6）**：顶栏导出 `hwinfo_diag_*.zip`，包含摘要/topology JSON/
+  最近 300 个采样 CSV/config/metadata；默认脱敏序列号、MAC 保留 OUI，
+  可勾选“包含原始序列号”；ZIP 在后台线程生成。
+- **峰值/谷值 Tooltip（v5.6）**：图表悬浮时间点旁增加近 30s 峰值/谷值；
+  暂停刷新时曲线 buffer 不推进，游标查询的就是冻结数据。
 - **高密度详情（v5.0）**：CPU/PCI/NVMe 详情改为 2–3 列 `gtk::Grid`，key 浅灰、
   value 可选择加粗；底部全局状态栏常驻 CPU/GPU/内存/电池/REC 心跳。
 - **CSV 日志（v3.6）**：顶栏红色录制按钮 → 选择路径 → 后台线程每秒写
@@ -125,7 +130,7 @@ hwinfo --export report.txt                    # HWiNFO 风格报告
 ### 一键安装（预编译 release）
 
 ```sh
-curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.5.1/install.sh -o install.sh
+curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.6.0/install.sh -o install.sh
 sudo sh install.sh
 ```
 

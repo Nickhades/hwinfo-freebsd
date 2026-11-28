@@ -1,10 +1,14 @@
-//! 60s 图表十字准星 + Tooltip：悬浮时显示该时间点所有序列值。
+//! 60s 图表十字准星 + Tooltip：悬浮时显示当前值与近 30s 峰值/谷值。
+//!
+//! 暂停刷新时主定时器停止，series 本身就是冻结快照；游标只读它。
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk4 as gtk;
+
+use std::collections::VecDeque;
 
 use super::multi_chart::Series;
 
@@ -36,12 +40,19 @@ pub fn attach(
         *hovered_for_motion.borrow_mut() = Some(index);
         area_for_motion.queue_draw();
 
+        let series_ref = series_for_motion.borrow();
         let mut lines = Vec::new();
-        for (position, item) in series_for_motion.borrow().iter().enumerate() {
+        for (position, item) in series_ref.iter().enumerate() {
             if let (Some(value), Some(label)) =
                 (item.points.get(index), labels_for_motion.get(position))
             {
                 lines.push(format!("{label}: {value:.1}°C"));
+            }
+        }
+        // 以 CPU 均温（第一条序列）计算游标附近近 30s 的峰值/谷值。
+        if let Some(cpu_avg) = series_ref.first() {
+            if let Some((peak, valley)) = peak_valley_in_window(&cpu_avg.points, index, 30) {
+                lines.push(format!("近30s 峰值 {peak:.1}°C · 谷值 {valley:.1}°C"));
             }
         }
         let seconds = max_len.saturating_sub(1 + index);
@@ -60,4 +71,48 @@ pub fn attach(
         area_for_leave.queue_draw();
     });
     area.add_controller(motion);
+}
+
+/// 游标前后 `window` 个采样内的峰值/谷值；用于暂停后回溯。
+fn peak_valley_in_window(
+    points: &VecDeque<f64>,
+    cursor: usize,
+    window: usize,
+) -> Option<(f64, f64)> {
+    if points.is_empty() || window == 0 {
+        return None;
+    }
+    let start = cursor.saturating_sub(window.saturating_sub(1));
+    let mut peak = f64::MIN;
+    let mut valley = f64::MAX;
+    for index in start..=cursor.min(points.len().saturating_sub(1)) {
+        if let Some(value) = points.get(index) {
+            peak = peak.max(*value);
+            valley = valley.min(*value);
+        }
+    }
+    if peak == f64::MIN {
+        None
+    } else {
+        Some((peak, valley))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::peak_valley_in_window;
+    use std::collections::VecDeque;
+
+    #[test]
+    fn window_reports_peak_and_valley() {
+        let points = VecDeque::from(vec![40.0, 42.0, 48.0, 43.0, 41.0]);
+        let (peak, valley) = peak_valley_in_window(&points, 3, 4).unwrap();
+        assert_eq!(peak, 48.0);
+        assert_eq!(valley, 40.0);
+    }
+
+    #[test]
+    fn empty_series_has_no_range() {
+        assert!(peak_valley_in_window(&VecDeque::new(), 0, 30).is_none());
+    }
 }

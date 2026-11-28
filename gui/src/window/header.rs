@@ -14,6 +14,7 @@ pub struct Header {
     pub export: gtk::Button,
     pub refresh_rate: gtk::DropDown,
     pub theme: gtk::ToggleButton,
+    pub diagnostic: gtk::Button,
     pub record: gtk::ToggleButton,
     pub record_label: gtk::Label,
 }
@@ -62,6 +63,11 @@ pub fn build(initial_theme: Theme, switcher: &gtk::StackSwitcher) -> Header {
     let record_label = gtk::Label::new(None);
     record_label.add_css_class("record-label");
     record_label.set_visible(false);
+    let diagnostic = gtk::Button::from_icon_name("document-save-symbolic");
+    diagnostic.set_tooltip_text(Some(tr(
+        "导出诊断 ZIP（可选序列号脱敏）",
+        "Export diagnostic ZIP (optional serial numbers)",
+    )));
     let refresh_rate = gtk::DropDown::from_strings(&[
         tr("500 ms", "500 ms"),
         tr("1 s", "1 s"),
@@ -78,6 +84,7 @@ pub fn build(initial_theme: Theme, switcher: &gtk::StackSwitcher) -> Header {
     bar.pack_end(&record_label);
     bar.pack_end(&record);
     bar.pack_end(&export);
+    bar.pack_end(&diagnostic);
     bar.pack_end(&refresh_rate);
 
     Header {
@@ -86,6 +93,7 @@ pub fn build(initial_theme: Theme, switcher: &gtk::StackSwitcher) -> Header {
         export,
         refresh_rate,
         theme,
+        diagnostic,
         record,
         record_label,
     }

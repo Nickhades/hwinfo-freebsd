@@ -58,6 +58,14 @@ impl AppState {
         let gpu = collector::gpu::collect(&self.model.borrow().devices);
         let battery = collector::battery::collect();
         let cpu_load = collector::cpu_load::collect().ok();
+        let history_sample = LogSample::new(sensors, gpu.as_ref(), battery.as_ref());
+        {
+            let mut history = self.sensor_history.borrow_mut();
+            if history.len() >= 300 {
+                history.pop_front();
+            }
+            history.push_back(history_sample);
+        }
         if let Some(load) = &cpu_load {
             self.model.borrow_mut().cpu_loads = Some(load.clone());
         }

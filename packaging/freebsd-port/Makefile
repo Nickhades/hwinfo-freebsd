@@ -5,13 +5,13 @@
 
 PORTNAME=	hwinfo-freebsd
 DISTVERSIONPREFIX=	v
-DISTVERSION=	5.5.1
+DISTVERSION=	5.6.0
 CATEGORIES=	sysutils
 MASTER_SITES=	GH
 USE_GITHUB=	yes
 GH_ACCOUNT=	Nickhades
 GH_PROJECT=	hwinfo-freebsd
-GH_TAGNAME=	v5.5.1
+GH_TAGNAME=	v5.6.0
 
 MAINTAINER=	Nickhades <Nickhades@users.noreply.github.com>
 COMMENT=	Native FreeBSD hardware information tool (CLI + GTK4 GUI)

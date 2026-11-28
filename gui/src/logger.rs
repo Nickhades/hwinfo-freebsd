@@ -15,6 +15,7 @@ use gtk4 as gtk;
 
 const HEADER: &str = "Timestamp,CPU_Avg_Temp,GPU_Temp,GPU_Load,VRAM_Used,Battery_Pct,Power_Draw\n";
 
+#[derive(Clone)]
 pub struct LogSample {
     pub timestamp: String,
     pub cpu_avg_temp: Option<f64>,
@@ -54,7 +55,7 @@ impl LogSample {
         }
     }
 
-    fn csv_line(&self) -> String {
+    pub fn csv_line(&self) -> String {
         format!(
             "{},{},{},{},{},{},{}\n",
             self.timestamp,

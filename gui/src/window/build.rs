@@ -1,7 +1,7 @@
 //! 主窗口装配（从 window/mod.rs 拆出，保持 mod.rs 精简）。
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -99,6 +99,7 @@ pub fn build(app: &gtk::Application) {
         recorder: RefCell::new(None),
         last_log: Cell::new(None),
         record_label,
+        sensor_history: RefCell::new(VecDeque::with_capacity(300)),
         core_group_expanded: Rc::new(Cell::new(config.core_group_expanded)),
         load_group_expanded: Rc::new(Cell::new(config.load_group_expanded)),
         loading_model: RefCell::new(false),
