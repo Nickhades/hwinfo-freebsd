@@ -70,7 +70,12 @@ pub fn build_page(
         .as_ref()
         .map(|battery| super::battery_trend::build(container, battery));
     let chart = sensor_chart::build(container, sensors, model.gpu.as_ref());
-    let core_group = sensor_group::build(container, sensors, core_expanded);
+    let core_group = sensor_group::build(
+        container,
+        sensors,
+        core_expanded,
+        model.count(core_rs::model::DeviceClass::Cpu),
+    );
     container.append(&section(tr("风扇 / 频率", "Fans / frequency")));
     let bars = sensor_bars::build(container, sensors);
 

@@ -486,6 +486,16 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
 - 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
   LeakSanitizer 在 FreeBSD 当前不可用。
 
+### 离群保护 / 两簇退化（v5.5.1，本地）
+
+- `CORE_UNIFORM_EPS=0.1`；`is_uniform` 用 gap < EPS，不再用 1.0 粗阈值。
+- 原始离群核（|temp-avg|>3.0）若超过半数，`outliers` 归空：
+  两簇温度（如 8×50°C + 8×42°C）不逐个点名，UI 显示 `平均 46.0°C (区间: 42.0~50.0°C) · 核心间温差较大`。
+- 新增单测 `two_clusters_do_not_name_more_than_half`：
+  `is_uniform=false`、`outliers.is_empty()`、avg/max/min 正确。
+- 首帧无温度数据时 Expander 显示 `CPU 核心组 (16) · --°C`，不显示伪造的 0.0°C。
+- 全仓 **39 项测试**、fmt/clippy 全绿。
+
 ### 聚合 / Expander 持久化（v5.5.0，本地）
 
 - 纯函数 `sensor_group_math::aggregate_core_temps`：空数组、全同值、离群三种单测；

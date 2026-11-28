@@ -17,12 +17,14 @@ pub struct CpuGroup {
     outlier_labels: RefCell<Vec<gtk::Label>>,
     outliers_box: gtk::Box,
     expansion: Rc<Cell<bool>>,
+    expected_cores: usize,
 }
 
 pub fn build(
     container: &gtk::Box,
     sensors: &[SensorReading],
     expansion: Rc<Cell<bool>>,
+    expected_cores: usize,
 ) -> CpuGroup {
     let expander = gtk::Expander::new(None);
     expander.set_expanded(expansion.get());
@@ -57,6 +59,7 @@ pub fn build(
         outlier_labels: RefCell::new(outlier_labels),
         outliers_box,
         expansion,
+        expected_cores,
     };
     group.update(sensors);
     group
@@ -67,11 +70,13 @@ impl CpuGroup {
         let cores = core_temps(sensors);
         let agg = aggregate_core_temps(&cores);
         if cores.is_empty() {
-            self.expander.set_label(Some(tr(
-                "CPU 核心组 · 无温度数据",
-                "CPU cores · no temperature",
+            self.expander.set_label(Some(&format!(
+                "{} ({}) · --°C",
+                tr("CPU 核心组", "CPU cores"),
+                self.expected_cores.max(1)
             )));
-            self.summary.set_text("");
+            self.summary
+                .set_text(tr("等待首帧温度…", "waiting for first sample…"));
             self.outliers_box.set_visible(false);
             return;
         }
@@ -87,6 +92,16 @@ impl CpuGroup {
                 cores.len().saturating_sub(1),
                 tr("全部", "all"),
                 agg.avg
+            ));
+        } else if agg.outliers.is_empty() {
+            self.summary.set_text(&format!(
+                "{} {:.1}°C ({}: {:.1}~{:.1}°C) · {}",
+                tr("平均", "avg"),
+                agg.avg,
+                tr("区间", "range"),
+                agg.min,
+                agg.max,
+                tr("核心间温差较大", "cores spread widely")
             ));
         } else {
             self.summary.set_text(&format!(

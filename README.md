@@ -55,6 +55,8 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **折叠持久化（v5.5）**：CPU 核心组 / 逐核负载使用 `gtk::Expander` 默认折叠；
   展开状态写入 `config.ini` 的 `core_group_expanded` / `load_group_expanded`，
   重启保持；聚合纯函数 `aggregate_core_temps` 覆盖空数组/全同值/离群三种单测。
+- **离群保护（v5.5.1）**：均匀判定使用 `EPS=0.1`；离群核超过半数时自动退回
+  `min~max` 区间带，不逐个点名；首帧无数据时显示 `CPU 核心组 · --°C`。
 - **高密度详情（v5.0）**：CPU/PCI/NVMe 详情改为 2–3 列 `gtk::Grid`，key 浅灰、
   value 可选择加粗；底部全局状态栏常驻 CPU/GPU/内存/电池/REC 心跳。
 - **CSV 日志（v3.6）**：顶栏红色录制按钮 → 选择路径 → 后台线程每秒写
@@ -123,7 +125,7 @@ hwinfo --export report.txt                    # HWiNFO 风格报告
 ### 一键安装（预编译 release）
 
 ```sh
-curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.5.0/install.sh -o install.sh
+curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.5.1/install.sh -o install.sh
 sudo sh install.sh
 ```
 
