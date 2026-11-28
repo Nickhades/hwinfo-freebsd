@@ -24,6 +24,8 @@ pub mod pinned_card;
 pub mod sensor_bars;
 pub mod sensor_card;
 pub mod sensor_chart;
+pub mod sensor_group;
+pub mod sensor_group_math;
 pub mod sensor_page;
 pub mod sensor_pin;
 pub mod sensor_table;

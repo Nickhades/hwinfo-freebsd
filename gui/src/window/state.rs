@@ -23,6 +23,8 @@ impl AppState {
             &self.sensors_box,
             &model,
             self.pinned.clone(),
+            self.core_group_expanded.clone(),
+            self.load_group_expanded.clone(),
         ));
         storage_page::build_page(&self.storage_box, &model);
         *self.sensor_cards.borrow_mut() = detail_panel::overview(&self.detail, &model);

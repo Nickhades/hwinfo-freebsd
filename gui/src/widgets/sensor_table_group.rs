@@ -3,7 +3,6 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use core_rs::i18n::tr;
 use core_rs::model::{SensorKind, SensorReading};
 
 pub(super) struct Entry {
@@ -13,30 +12,17 @@ pub(super) struct Entry {
 }
 
 pub(super) fn entries(sensors: &[SensorReading]) -> Vec<Entry> {
-    let cpu_names: Vec<String> = sensors
+    // CPU 核心温度由 sensor_group::CpuGroup 的 Expander 展示；
+    // 频率已由风扇/频率长条展示，表格不再重复。
+    sensors
         .iter()
-        .filter(|sensor| is_cpu_core(sensor))
-        .map(|sensor| sensor.name.clone())
-        .collect();
-    let mut entries = Vec::new();
-    if cpu_names.len() > 1 {
-        entries.push(Entry {
-            display: format!("{} ({})", tr("CPU 核心组", "CPU cores"), cpu_names.len()),
-            names: cpu_names,
-            kind: SensorKind::Temperature,
-        });
-    }
-    for sensor in sensors {
-        if sensor.kind == SensorKind::Frequency || is_cpu_core(sensor) {
-            continue;
-        }
-        entries.push(Entry {
+        .filter(|sensor| sensor.kind != SensorKind::Frequency && !is_cpu_core(sensor))
+        .map(|sensor| Entry {
             display: sensor.label.clone().unwrap_or_else(|| short_name(sensor)),
             names: vec![sensor.name.clone()],
             kind: sensor.kind,
-        });
-    }
-    entries
+        })
+        .collect()
 }
 
 pub(super) fn values_for(sensors: &[SensorReading], names: &[String]) -> Vec<f64> {

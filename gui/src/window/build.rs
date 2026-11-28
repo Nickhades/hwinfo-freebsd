@@ -99,6 +99,8 @@ pub fn build(app: &gtk::Application) {
         recorder: RefCell::new(None),
         last_log: Cell::new(None),
         record_label,
+        core_group_expanded: Rc::new(Cell::new(config.core_group_expanded)),
+        load_group_expanded: Rc::new(Cell::new(config.load_group_expanded)),
         loading_model: RefCell::new(false),
         closed: Cell::new(false),
         device_count: Cell::new(0),

@@ -75,6 +75,8 @@ pub struct AppState {
     recorder: RefCell<Option<CsvRecorder>>,
     last_log: Cell<Option<Instant>>,
     record_label: gtk::Label,
+    core_group_expanded: Rc<Cell<bool>>,
+    load_group_expanded: Rc<Cell<bool>>,
     loading_model: RefCell<bool>,
     closed: Cell<bool>,
     device_count: Cell<usize>,

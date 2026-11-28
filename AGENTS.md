@@ -110,11 +110,12 @@ gui/src/{main,app}.rs,
                       system_info_card,
                       nvme_health,overview_page,sensor_page,storage_page,storage_protocol,
                       summary_page,summary_cards,summary_inventory,summary_extra,
-                      sensor_table,sensor_table_format,sensor_table_group,overview_metrics,cpu_load_grid,
+                      sensor_table,sensor_table_format,sensor_table_group,sensor_group,sensor_group_math,
+                      overview_metrics,cpu_load_grid,
                       detail_common,detail_cpu,detail_cpu_group,detail_device,
                       detail_device_deep,detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar,gui-v5-en-overview,gui-v5-en-storage,gui-v5-summary,gui-v5-sensor-table,gui-v5-detail-frame,gui-v5-cpu-load,gui-v5-cpu-chart-agg,gui-v5-sensor-grouped}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar,gui-v5-en-overview,gui-v5-en-storage,gui-v5-summary,gui-v5-sensor-table,gui-v5-detail-frame,gui-v5-cpu-load,gui-v5-cpu-chart-agg,gui-v5-sensor-grouped,gui-v5-final-sensors}.png
 install.sh                          # FreeBSD 一键安装/依赖检查/下载校验/卸载
 docs/ROADMAP.md
 README.en.md
@@ -484,6 +485,18 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   GUI 36 次 Tab 切换 + 5 次刷新（无 ASan/UBSan 报告）；普通 `cargo test` 仍 28 项全绿。
 - 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
   LeakSanitizer 在 FreeBSD 当前不可用。
+
+### 聚合 / Expander 持久化（v5.5.0，本地）
+
+- 纯函数 `sensor_group_math::aggregate_core_temps`：空数组、全同值、离群三种单测；
+  `CORE_OUTLIER_DELTA=3.0`，输出 avg/min/max/outliers/is_uniform。
+- `sensor_group::CpuGroup`：`gtk::Expander` 默认折叠；折叠标签显示
+  `CPU 核心组 (16) · avg°C`，展开只显示 summary 与离群核（最多 4 条），不生成 16 行。
+- `sensor_page` 的逐核负载也放进 Expander；两个展开状态写入
+  `config.ini` 的 `core_group_expanded` / `load_group_expanded`，关闭窗口原子保存。
+- `sensor_table` 不再重复 CPU 核心组行（由 Expander 承担），频率行继续剔除。
+- 新增 4 个 GUI 单测（3 聚合 + 既有 logger）；全仓 **38 项测试**。
+- 截图：`gui-v5-final-sensors.png`。
 
 ### 逐核负载聚合 / 去噪（v5.4.1，本地）
 

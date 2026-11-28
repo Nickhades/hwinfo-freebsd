@@ -5,7 +5,11 @@
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use std::{cell::RefCell, collections::HashSet, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashSet,
+    rc::Rc,
+};
 
 use core_rs::i18n::tr;
 use core_rs::model::{BatteryInfo, GpuInfo, HardwareModel, SensorReading};
@@ -16,6 +20,7 @@ use super::detail_common::{clear, section};
 use super::gpu_card::GpuCard;
 use super::sensor_bars::{self, BarRow};
 use super::sensor_chart::{self, ChartPanel};
+use super::sensor_group::{self, CpuGroup};
 use super::sensor_table::{self, SensorTable};
 
 pub struct SensorPage {
@@ -23,6 +28,7 @@ pub struct SensorPage {
     bars: Vec<BarRow>,
     loads: CpuLoadGrid,
     table: SensorTable,
+    core_group: CpuGroup,
     gpu: Option<GpuCard>,
     battery: Option<BatteryTrend>,
 }
@@ -32,6 +38,8 @@ pub fn build_page(
     container: &gtk::Box,
     model: &HardwareModel,
     pinned: Rc<RefCell<HashSet<String>>>,
+    core_expanded: Rc<Cell<bool>>,
+    load_expanded: Rc<Cell<bool>>,
 ) -> SensorPage {
     let sensors = &model.sensors;
     clear(container);
@@ -62,6 +70,7 @@ pub fn build_page(
         .as_ref()
         .map(|battery| super::battery_trend::build(container, battery));
     let chart = sensor_chart::build(container, sensors, model.gpu.as_ref());
+    let core_group = sensor_group::build(container, sensors, core_expanded);
     container.append(&section(tr("风扇 / 频率", "Fans / frequency")));
     let bars = sensor_bars::build(container, sensors);
 
@@ -69,7 +78,11 @@ pub fn build_page(
     let load_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
     let loads = cpu_load_grid::build(&load_box, model);
     load_expander.set_child(Some(&load_box));
-    load_expander.set_expanded(false);
+    load_expander.set_expanded(load_expanded.get());
+    let load_state = load_expanded.clone();
+    load_expander.connect_expanded_notify(move |expander| {
+        load_state.set(expander.is_expanded());
+    });
     container.append(&load_expander);
     container.append(&section(tr("传感器表", "Sensor table")));
     let table = sensor_table::build(container, sensors, pinned);
@@ -79,6 +92,7 @@ pub fn build_page(
         bars,
         loads,
         table,
+        core_group,
         gpu,
         battery,
     }
@@ -97,6 +111,7 @@ pub fn update(
     if let (Some(card), Some(battery)) = (&page.battery, battery) {
         card.update(battery);
     }
+    page.core_group.update(sensors);
     if let Some(chart) = &page.chart {
         chart.update(sensors, gpu);
     }

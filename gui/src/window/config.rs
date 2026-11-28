@@ -25,6 +25,8 @@ pub struct Config {
     pub expanded: HashSet<String>,
     pub pinned: HashSet<String>,
     pub lang: String,
+    pub core_group_expanded: bool,
+    pub load_group_expanded: bool,
     loaded: bool,
 }
 
@@ -40,6 +42,8 @@ impl Default for Config {
             expanded: HashSet::new(),
             pinned: HashSet::new(),
             lang: "zh".to_owned(),
+            core_group_expanded: false,
+            load_group_expanded: false,
             loaded: false,
         }
     }
@@ -75,6 +79,8 @@ pub fn load() -> Config {
                     .collect();
             }
             "lang" => cfg.lang = value.to_ascii_lowercase(),
+            "core_group_expanded" => cfg.core_group_expanded = value == "true",
+            "load_group_expanded" => cfg.load_group_expanded = value == "true",
             "pinned" => {
                 cfg.pinned = value
                     .split(',')
@@ -123,6 +129,8 @@ pub fn save(state: &Rc<AppState>) {
         } else {
             "zh".to_owned()
         },
+        core_group_expanded: state.core_group_expanded.get(),
+        load_group_expanded: state.load_group_expanded.get(),
         loaded: false,
     };
     if cfg.expanded.is_empty() {
@@ -135,7 +143,7 @@ pub fn save(state: &Rc<AppState>) {
     let expanded: Vec<String> = cfg.expanded.iter().cloned().collect();
     let pinned: Vec<String> = cfg.pinned.iter().cloned().collect();
     let text = format!(
-        "width={}\nheight={}\ntab={}\nshow_internal={}\nfilter={}\nrefresh_index={}\nexpanded={}\npinned={}\nlang={}\n",
+        "width={}\nheight={}\ntab={}\nshow_internal={}\nfilter={}\nrefresh_index={}\nexpanded={}\npinned={}\nlang={}\ncore_group_expanded={}\nload_group_expanded={}\n",
         cfg.width,
         cfg.height,
         cfg.tab,
@@ -144,7 +152,9 @@ pub fn save(state: &Rc<AppState>) {
         cfg.refresh_index,
         expanded.join(","),
         pinned.join(","),
-        cfg.lang
+        cfg.lang,
+        cfg.core_group_expanded,
+        cfg.load_group_expanded
     );
     let tmp = path.with_extension("tmp");
     if fs::write(&tmp, text).is_ok() {
