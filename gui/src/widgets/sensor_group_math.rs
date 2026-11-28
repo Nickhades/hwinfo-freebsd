@@ -88,6 +88,17 @@ mod tests {
     }
 
     #[test]
+    fn jitter_within_eps_is_uniform() {
+        // 传感器批次/精度抖动 ±0.05°C 不应触发“展开逐核”。
+        let cores = (0..16)
+            .map(|core| (core, 42.70_f32 + (core as f32 % 3.0) * 0.02))
+            .collect::<Vec<_>>();
+        let agg = aggregate_core_temps(&cores);
+        assert!(agg.is_uniform, "0.05°C jitter must be uniform: {agg:?}");
+        assert!(agg.outliers.is_empty());
+    }
+
+    #[test]
     fn two_clusters_do_not_name_more_than_half() {
         let mut cores = Vec::new();
         cores.extend((0..8).map(|core| (core, 50.0)));
