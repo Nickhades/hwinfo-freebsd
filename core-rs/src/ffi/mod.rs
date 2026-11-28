@@ -6,6 +6,7 @@
 
 pub(crate) mod battery;
 pub(crate) mod cpu;
+pub(crate) mod cpu_load;
 pub(crate) mod gpu;
 pub(crate) mod net;
 pub(crate) mod nvme;

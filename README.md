@@ -46,6 +46,9 @@ CLI 与 GTK4 GUI（浅/暗双主题）共用同一个 `HardwareModel`。
 - **HWiNFO 风格摘要（v5.3）**：默认“摘要”Tab 用 Frame + Grid 卡片矩阵并排展示
   CPU / 主板 / GPU / 内存 / 存储 / 网络 / USB / 传感器 / 健康；传感器页新增
   名称/当前/最小/最大/平均 + 4px 进度条表格，详情按“基本信息/CPUID/缓存/PCI/NVMe”分组 Frame。
+- **逐核 CPU 负载（v5.4）**：C 侧 `kern.cp_times` 差分（互斥锁、首帧无效、tick 回绕处理），
+  Rust safe 封装 + `cpu_loads` JSON；GUI 16 核固定行 Grid，1s 更新 LevelBar 与
+  min/max/avg，不重建控件。
 - **高密度详情（v5.0）**：CPU/PCI/NVMe 详情改为 2–3 列 `gtk::Grid`，key 浅灰、
   value 可选择加粗；底部全局状态栏常驻 CPU/GPU/内存/电池/REC 心跳。
 - **CSV 日志（v3.6）**：顶栏红色录制按钮 → 选择路径 → 后台线程每秒写
@@ -114,7 +117,7 @@ hwinfo --export report.txt                    # HWiNFO 风格报告
 ### 一键安装（预编译 release）
 
 ```sh
-curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.3.0/install.sh -o install.sh
+curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.4.0/install.sh -o install.sh
 sudo sh install.sh
 ```
 

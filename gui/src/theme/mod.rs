@@ -126,6 +126,12 @@ progressbar.sensor-progress progress { min-height: 4px; border-radius: 2px; }
 progressbar.bar-good progress { background-color: @good; }
 progressbar.bar-warn progress { background-color: @warn; }
 progressbar.bar-bad progress { background-color: @bad; }
+.cpu-load-bar { min-height: 5px; }
+progressbar.cpu-load-bar trough { min-height: 5px; border-radius: 2px; }
+progressbar.cpu-load-bar progress { min-height: 5px; border-radius: 2px; }
+progressbar.load-low progress { background-color: @good; }
+progressbar.load-mid progress { background-color: @warn; }
+progressbar.load-high progress { background-color: @bad; }
 stackswitcher { background: transparent; }
 stackswitcher > button { padding: 4px 14px; }
 "#;

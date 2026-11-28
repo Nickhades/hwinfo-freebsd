@@ -23,9 +23,9 @@ pub mod util;
 pub use collector::DeviceDeep;
 pub use error::{CError, Error, ErrorCode};
 pub use model::{
-    Depth, DeviceClass, DeviceInfo, HardwareModel, IpFamily, NetworkAddress, NetworkInterface,
-    NetworkStats, NvmeControllerInfo, NvmeCriticalWarning, NvmeDevice, NvmeSmart, PciBar, PciInfo,
-    PciLink, SensorKind, SensorReading, SmbiosBios, SmbiosBoard, SmbiosInfo, SmbiosMemory,
-    SmbiosSystem, StorageDevice, StorageSmart, UsbDevice,
+    CoreLoad, CpuLoad, Depth, DeviceClass, DeviceInfo, HardwareModel, IpFamily, NetworkAddress,
+    NetworkInterface, NetworkStats, NvmeControllerInfo, NvmeCriticalWarning, NvmeDevice, NvmeSmart,
+    PciBar, PciInfo, PciLink, SensorKind, SensorReading, SmbiosBios, SmbiosBoard, SmbiosInfo,
+    SmbiosMemory, SmbiosSystem, StorageDevice, StorageSmart, UsbDevice,
 };
 pub use tree::{Device, DeviceTree, OwnedDevice};

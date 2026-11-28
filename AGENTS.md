@@ -84,7 +84,7 @@ core-c/include/hwinfo_core.h        # ABI v1 定稿（设备树 + 传感器/网�
 core-c/include/internal/{hwinfo_common,hwinfo_tree,hwinfo_sensors,hwinfo_net,hwinfo_pci,hwinfo_nvme,hwinfo_smbios,hwinfo_storage}.h
 core-c/src/common/{abi,error,str}.c
 core-c/src/tree/{walk,device,classify,classify_pci,classify_cpu,classify_usb}.c
-core-c/src/sensors/{scan,temp,fan,volt,describe}.c
+core-c/src/sensors/{scan,temp,fan,volt,describe,cpu_load}.c
 core-c/src/net/{ifaddrs,addr,stats}.c
 core-c/src/pci/{class_table,class_lookup,config_space,dispatch}.c
 core-c/src/nvme/{passthrough,identify_ctrl,identify_ns,smart,node_match}.c
@@ -96,8 +96,8 @@ core-c/vendor/smbios-parser/                    # Apache-2.0，独立编译不�
 core-sys/{Cargo.toml,build.rs,src/lib.rs}       # cc + bindgen
 core-rs/src/{lib.rs, report.rs, error/*, util/str.rs, ffi/{mod,cpu,sensors,net,pci,nvme,smbios,usb,storage}.rs,
              tree/{mod,device,owned,walk}.rs,
-             model/{mod,battery,cpu,depth,device,gpu,sensor,net,pci,nvme,smbios,usb,storage}.rs,
-             collector/{mod,battery,cpu,gpu,sensors,net,smbios,usb,storage}.rs}
+             model/{mod,battery,cpu,cpu_load,depth,device,gpu,sensor,net,pci,nvme,smbios,usb,storage}.rs,
+             collector/{mod,battery,cpu,cpu_load,gpu,sensors,net,smbios,usb,storage}.rs}
 core-rs/tests/{ffi_smoke,m2_smoke,m3_smoke,m5_smoke,m6_smoke,m7_smoke,m8_smoke}.rs
 cli/src/{main.rs, output/{dashboard,devices,tables,storage_sections,smbios,stats,style}.rs,
          tui/{mod,state,ui,ui_detail,ui_overview,ui_panels}.rs}
@@ -110,11 +110,11 @@ gui/src/{main,app}.rs,
                       system_info_card,
                       nvme_health,overview_page,sensor_page,storage_page,storage_protocol,
                       summary_page,summary_cards,summary_inventory,summary_extra,
-                      sensor_table,sensor_table_format,overview_metrics,
+                      sensor_table,sensor_table_format,overview_metrics,cpu_load_grid,
                       detail_common,detail_cpu,detail_cpu_group,detail_device,
                       detail_device_deep,detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar,gui-v5-en-overview,gui-v5-en-storage,gui-v5-summary,gui-v5-sensor-table,gui-v5-detail-frame}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar,gui-v5-en-overview,gui-v5-en-storage,gui-v5-summary,gui-v5-sensor-table,gui-v5-detail-frame,gui-v5-cpu-load}.png
 install.sh                          # FreeBSD 一键安装/依赖检查/下载校验/卸载
 docs/ROADMAP.md
 README.en.md
@@ -484,6 +484,19 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   GUI 36 次 Tab 切换 + 5 次刷新（无 ASan/UBSan 报告）；普通 `cargo test` 仍 28 项全绿。
 - 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
   LeakSanitizer 在 FreeBSD 当前不可用。
+
+### 逐核 CPU 负载（v5.4.0，本地）
+
+- C：`sensors/cpu_load.c` 读 `kern.cp_times`，静态 prev tick + pthread mutex；
+  首帧全部 `-1`，tick 回绕单核跳过，返回 `hwinfo_cpu_loads_t{cpu_count, loads[256]}`。
+- ABI：`hwinfo_core.h` 尾部追加 `hwinfo_cpu_loads_read`；ABI v1 尾部追加，不破坏旧调用。
+- Rust：`ffi/cpu_load.rs` → `CpuLoad{cores: CoreLoad{load_percent: Option<f32>}}`，
+  `collector/cpu_load.rs` 1s 采样；`HardwareModel.cpu_loads` 可选 JSON 字段；
+  `m9_cpu_load` 测试首次 None、1.1s 后有效且 0–100。
+- GUI：`cpu_load_grid` 固定 16 行，`ProgressBar` 5px（low/mid/high CSS），
+  当前/最小/最大/平均；在 sensor timer 内更新，绝不重建 Grid。
+- 文件：C 87、model 17、ffi 34、collector 8、grid 185；全仓 35 项测试。
+- 截图：`gui-v5-cpu-load.png`。
 
 ### HWiNFO 风格 UI（v5.3.0，本地）
 

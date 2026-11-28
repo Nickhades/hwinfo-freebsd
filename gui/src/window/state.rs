@@ -55,9 +55,19 @@ impl AppState {
     pub(super) fn update_live_sensors(&self, sensors: &[SensorReading]) {
         let gpu = collector::gpu::collect(&self.model.borrow().devices);
         let battery = collector::battery::collect();
+        let cpu_load = collector::cpu_load::collect().ok();
+        if let Some(load) = &cpu_load {
+            self.model.borrow_mut().cpu_loads = Some(load.clone());
+        }
         self.rows.update_gpu_badge(gpu.as_ref());
         if let Some(page) = self.sensor_page.borrow().as_ref() {
-            sensor_page::update(page, sensors, gpu.as_ref(), battery.as_ref());
+            sensor_page::update(
+                page,
+                sensors,
+                gpu.as_ref(),
+                battery.as_ref(),
+                cpu_load.as_ref(),
+            );
         }
 
         if let Some(card) = self.temp_card.borrow().as_ref() {

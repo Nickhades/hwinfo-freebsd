@@ -4,6 +4,7 @@
 
 pub mod battery;
 pub mod cpu;
+pub mod cpu_load;
 pub mod gpu;
 pub mod net;
 pub mod sensors;
@@ -112,6 +113,7 @@ fn collect_impl(tree: &DeviceTree, deep: bool) -> Result<HardwareModel, Error> {
         storage,
     );
     model.cpu = cpu_info;
+    model.cpu_loads = cpu_load::collect().ok();
     model.battery = battery;
     model.gpu = gpu;
     model.nvidia = nvidia;

@@ -1,6 +1,6 @@
 [package]
 name = "gui"
-version = "5.3.0"
+version = "5.4.0"
 edition = "2021"
 publish = false
 description = "FreeBSD hwinfo GTK4 图形前端"

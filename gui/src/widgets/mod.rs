@@ -2,6 +2,7 @@
 
 pub mod battery_card;
 pub mod battery_trend;
+pub mod cpu_load_grid;
 pub mod detail_common;
 pub mod detail_cpu;
 pub mod detail_cpu_group;

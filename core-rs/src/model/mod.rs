@@ -2,6 +2,7 @@
 
 mod battery;
 mod cpu;
+mod cpu_load;
 mod depth;
 mod device;
 mod gpu;
@@ -15,6 +16,7 @@ mod usb;
 
 pub use battery::BatteryInfo;
 pub use cpu::{CpuCache, CpuInfo};
+pub use cpu_load::{CoreLoad, CpuLoad};
 pub use depth::Depth;
 pub use device::{DeviceClass, DeviceInfo};
 pub use gpu::GpuInfo;
@@ -36,6 +38,9 @@ pub struct HardwareModel {
     /// CPUID 深度信息（v2.1；CPU0/物理包）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cpu: Option<CpuInfo>,
+    /// 逐核 CPU 负载（首次采样为 None）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_loads: Option<CpuLoad>,
     /// ACPI 电池（v3.5；笔记本无电池时 None）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub battery: Option<BatteryInfo>,
@@ -71,6 +76,7 @@ impl HardwareModel {
         Self {
             schema_version: Self::SCHEMA_VERSION,
             cpu: None,
+            cpu_loads: None,
             battery: None,
             gpu: None,
             nvidia: None,

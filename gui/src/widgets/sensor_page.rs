@@ -11,6 +11,7 @@ use core_rs::i18n::tr;
 use core_rs::model::{BatteryInfo, GpuInfo, HardwareModel, SensorReading};
 
 use super::battery_trend::BatteryTrend;
+use super::cpu_load_grid::{self, CpuLoadGrid};
 use super::detail_common::{clear, section};
 use super::gpu_card::GpuCard;
 use super::sensor_bars::{self, BarRow};
@@ -20,6 +21,7 @@ use super::sensor_table::{self, SensorTable};
 pub struct SensorPage {
     chart: Option<ChartPanel>,
     bars: Vec<BarRow>,
+    loads: CpuLoadGrid,
     table: SensorTable,
     gpu: Option<GpuCard>,
     battery: Option<BatteryTrend>,
@@ -63,12 +65,15 @@ pub fn build_page(
     container.append(&section(tr("风扇 / 频率", "Fans / frequency")));
     let bars = sensor_bars::build(container, sensors);
 
+    container.append(&section(tr("CPU 负载", "CPU load")));
+    let loads = cpu_load_grid::build(container, model);
     container.append(&section(tr("传感器表", "Sensor table")));
     let table = sensor_table::build(container, sensors, pinned);
 
     SensorPage {
         chart,
         bars,
+        loads,
         table,
         gpu,
         battery,
@@ -80,6 +85,7 @@ pub fn update(
     sensors: &[SensorReading],
     gpu: Option<&GpuInfo>,
     battery: Option<&BatteryInfo>,
+    cpu_load: Option<&core_rs::model::CpuLoad>,
 ) {
     if let (Some(card), Some(gpu)) = (&page.gpu, gpu) {
         card.update(gpu);
@@ -91,5 +97,8 @@ pub fn update(
         chart.update(sensors, gpu);
     }
     sensor_bars::update(&page.bars, sensors);
+    if let Some(load) = cpu_load {
+        page.loads.update(load);
+    }
     page.table.update(sensors);
 }

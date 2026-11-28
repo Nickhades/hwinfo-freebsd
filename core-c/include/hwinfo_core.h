@@ -528,6 +528,18 @@ typedef struct {
 hwinfo_error_t hwinfo_gpu_read(hwinfo_gpu_info_t *out,
                                hwinfo_error_detail_t *err);
 
+
+/* 逐核 CPU 负载（v5.4）：首次调用 -1，之后按 kern.cp_times 差分。 */
+#define HWINFO_MAX_CORES 256
+
+typedef struct {
+    uint32_t cpu_count;
+    float    loads[HWINFO_MAX_CORES]; /* 0.0 ~ 100.0；-1.0 = 本帧无效 */
+} hwinfo_cpu_loads_t;
+
+hwinfo_error_t hwinfo_cpu_loads_read(hwinfo_cpu_loads_t *out,
+                                     hwinfo_error_detail_t *err);
+
 #ifdef __cplusplus
 }
 #endif
