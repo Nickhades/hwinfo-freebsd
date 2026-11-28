@@ -27,6 +27,9 @@ pub fn restart_sensor_refresh(state: &Rc<AppState>, interval_ms: u64) {
     }
     let state_for_timer = state.clone();
     let source = gtk::glib::timeout_add_local(Duration::from_millis(interval_ms), move || {
+        if state_for_timer.closed.get() {
+            return gtk::glib::ControlFlow::Break;
+        }
         if let Ok(sensors) = collector::sensors::collect() {
             state_for_timer.update_live_sensors(&sensors);
         }
@@ -77,6 +80,9 @@ fn is_hardware_event(event: &str) -> bool {
 fn start_fallback_poll(state: &Rc<AppState>) {
     let state = state.clone();
     gtk::glib::timeout_add_seconds_local(15, move || {
+        if state.closed.get() {
+            return gtk::glib::ControlFlow::Break;
+        }
         if *state.loading_model.borrow() {
             return gtk::glib::ControlFlow::Continue;
         }

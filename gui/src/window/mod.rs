@@ -34,6 +34,7 @@ mod devd;
 mod device_columns;
 mod device_list;
 mod device_rows;
+pub(crate) mod focus;
 mod header;
 mod load;
 mod root_hint;
@@ -77,6 +78,7 @@ pub struct AppState {
     last_log: Cell<Option<Instant>>,
     record_label: gtk::Label,
     loading_model: RefCell<bool>,
+    closed: Cell<bool>,
     device_count: Cell<usize>,
     deep_tx: async_channel::Sender<(usize, Result<DeviceDeep, String>)>,
 }
@@ -155,6 +157,7 @@ pub fn build(app: &gtk::Application) {
         last_log: Cell::new(None),
         record_label,
         loading_model: RefCell::new(false),
+        closed: Cell::new(false),
         device_count: Cell::new(0),
         deep_tx,
     });
@@ -206,6 +209,9 @@ pub fn build(app: &gtk::Application) {
     let state_for_deep = state.clone();
     gtk::glib::spawn_future_local(async move {
         while let Ok((index, result)) = deep_rx.recv().await {
+            if state_for_deep.closed.get() {
+                break;
+            }
             state_for_deep.loading.borrow_mut().remove(&index);
             match result {
                 Ok(deep) => {
@@ -234,7 +240,11 @@ pub fn build(app: &gtk::Application) {
     {
         let state = state.clone();
         window.connect_close_request(move |_| {
+            state.closed.set(true);
             config::save(&state);
+            if let Some(source) = state.sensor_timer.borrow_mut().take() {
+                source.remove();
+            }
             if let Some(recorder) = state.recorder.borrow_mut().take() {
                 recorder.stop();
             }

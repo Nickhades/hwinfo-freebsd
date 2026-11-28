@@ -116,11 +116,10 @@ fn make_device_column(
             .and_then(|child| child.downcast::<gtk::Label>().ok())
         {
             label.set_text(&data.name);
-            label.set_tooltip_text(if data.json.is_empty() {
-                None
-            } else {
-                Some(&data.subtitle)
-            });
+            // 不在可回收的行 label 上挂 tooltip：GPU 徽标每秒 splice 行时，
+            // GTK tooltip 可能仍持有旧 label，销毁后触发 gtk_widget_is_ancestor
+            // 的 SIGBUS。设备详情面板已展示同样信息。
+            label.set_tooltip_text(None);
         }
     });
     gtk::ColumnViewColumn::builder()

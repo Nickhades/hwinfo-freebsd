@@ -111,7 +111,7 @@ hwinfo --export report.txt                    # HWiNFO 风格报告
 ### 一键安装（预编译 release）
 
 ```sh
-curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.2.1/install.sh -o install.sh
+curl -fsSL https://github.com/Nickhades/hwinfo-freebsd/releases/download/v5.2.2/install.sh -o install.sh
 sudo sh install.sh
 ```
 

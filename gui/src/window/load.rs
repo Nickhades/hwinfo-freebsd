@@ -12,7 +12,7 @@ use super::AppState;
 
 /// 后台采集硬件模型并回主线程（`collect_base` 只做首屏基础信息）。
 pub(super) fn load_model(state: Rc<AppState>) {
-    if *state.loading_model.borrow() {
+    if state.closed.get() || *state.loading_model.borrow() {
         return;
     }
     *state.loading_model.borrow_mut() = true;

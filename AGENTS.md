@@ -103,7 +103,7 @@ cli/src/{main.rs, output/{dashboard,devices,tables,storage_sections,smbios,stats
          tui/{mod,state,ui,ui_detail,ui_overview,ui_panels}.rs}
 gui/src/{main,app}.rs,
              report.rs, logger.rs, window/{mod,tabs,cpu_group,detail_panel,device_list,device_rows,
-                     row_context,root_hint,devd,wire,status_bar,state,header,timers,load}.rs,
+                     row_context,root_hint,focus,devd,wire,status_bar,state,header,timers,load}.rs,
              theme/{mod,light,dark}.rs, icon/mod.rs,
              widgets/{mod,battery_card,battery_trend,gpu_card,smart_bar,sensor_card,multi_chart,
                       sensor_chart,sensor_bars,multi_chart_hover,metric_card,distribution,
@@ -482,6 +482,19 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   GUI 36 次 Tab 切换 + 5 次刷新（无 ASan/UBSan 报告）；普通 `cargo test` 仍 28 项全绿。
 - 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
   LeakSanitizer 在 FreeBSD 当前不可用。
+
+### GUI SIGBUS 崩溃修复（v5.2.2）
+
+- 用户 core：signal 10 SIGBUS，主线程 RIP=`gtk_widget_is_ancestor+41`，
+  `rdi/r14` 指向 `0xaaaaaaaa...` 毒化内存 → GTK 控件已销毁但焦点/tooltip 仍持有指针。
+- 修复：
+  - `window/focus.rs`：销毁/重建 `detail/overview/sensors/storage` 前，若焦点在子树内，
+    先 `GtkWindow::set_focus(None)`；`RowsView::populate` 重建树前同样处理。
+  - `RowsView::update_gpu_badge`：焦点在设备列表内时跳过 1s splice，避免替换行时焦点悬垂。
+  - 窗口关闭：`closed` 标志 + 移除 sensor timer；sensor/fallback/deep drain 回调全部提前退出。
+  - 移除可回收行 label 的 tooltip（GPU 徽标每秒 splice 时 tooltip 可能持有旧 label）；
+    设备详情面板仍展示副标题。
+- 全仓 34 项测试/fmt/clippy 通过；待用户真实使用复验。
 
 ### TUI 交互终端（v5.2.0，本地）
 

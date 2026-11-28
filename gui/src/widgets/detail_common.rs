@@ -7,6 +7,7 @@ use core_rs::i18n;
 
 /// 清空容器全部子控件（重建详情页前调用）。
 pub fn clear(container: &gtk::Box) {
+    crate::window::focus::clear_focus_if_inside(container);
     while let Some(child) = container.first_child() {
         container.remove(&child);
     }

@@ -76,6 +76,7 @@ impl RowsView {
     }
 
     pub fn populate(&self, model: &HardwareModel) {
+        super::focus::clear_focus_if_inside(&self.view);
         self.root_store.remove_all();
         self.children.borrow_mut().clear();
         self.locations.borrow_mut().clear();
@@ -169,6 +170,11 @@ impl RowsView {
 
     /// 只替换 GPU 对应行，不重建 TreeListModel；展开/选中状态保持不变。
     pub fn update_gpu_badge(&self, gpu: Option<&GpuInfo>) {
+        // 行正在被键盘焦点使用时不要 splice：替换 ListItem 会让 GTK 焦点
+        // 短暂指向已销毁行子控件，偶发 SIGBUS（gtk_widget_is_ancestor）。
+        if super::focus::focus_inside(&self.view) {
+            return;
+        }
         let Some(gpu) = gpu else {
             return;
         };

@@ -1,6 +1,6 @@
 [package]
 name = "cli"
-version = "5.2.1"
+version = "5.2.2"
 edition = "2021"
 publish = false
 description = "FreeBSD hwinfo 命令行前端"
