@@ -28,6 +28,7 @@ pub mod sensor_page;
 pub mod sensor_pin;
 pub mod sensor_table;
 pub mod sensor_table_format;
+pub mod sensor_table_group;
 pub mod smart_bar;
 pub mod storage_page;
 pub mod storage_protocol;

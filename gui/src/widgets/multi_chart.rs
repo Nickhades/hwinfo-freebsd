@@ -11,6 +11,7 @@ use gtk::prelude::*;
 use gtk4 as gtk;
 
 pub type ChartColor = (f64, f64, f64);
+type Band = Rc<RefCell<VecDeque<(f64, f64)>>>;
 
 pub(crate) struct Series {
     pub(crate) color: ChartColor,
@@ -21,10 +22,18 @@ pub struct MultiChart {
     area: gtk::DrawingArea,
     series: Rc<RefCell<Vec<Series>>>,
     capacity: usize,
+    band: Option<Band>,
 }
 
 impl MultiChart {
-    pub fn new(specs: &[(String, ChartColor)], initial: &[f64], capacity: usize) -> Self {
+    /// 带 min/max 背景面积带的构造器（CPU 核心温度聚合）。
+    pub fn with_band(
+        specs: &[(String, ChartColor)],
+        initial: &[f64],
+        capacity: usize,
+        band_color: Option<ChartColor>,
+        default_color: ChartColor,
+    ) -> Self {
         let area = gtk::DrawingArea::builder()
             .width_request(900)
             .height_request(180)
@@ -47,12 +56,17 @@ impl MultiChart {
         multi_chart_hover::attach(&area, hovered.clone(), labels, series.clone());
         let draw_series = series.clone();
         let draw_hovered = hovered.clone();
+        let band = band_color.map(|_| Rc::new(RefCell::new(VecDeque::new())));
+        let draw_band = band.clone();
+        let color = band_color.unwrap_or(default_color);
         area.set_draw_func(move |_area, cr, w, h| {
             draw(
                 cr,
                 w,
                 h,
                 &draw_series.borrow(),
+                draw_band.as_ref().map(|band| band.borrow()),
+                color,
                 draw_hovered.borrow().as_ref().copied(),
             );
         });
@@ -60,6 +74,19 @@ impl MultiChart {
             area,
             series,
             capacity: capacity.max(2),
+            band,
+        }
+    }
+
+    /// 数值条：min/max 温度包络（比 16 条重复曲线更直观）。
+    pub fn push_band(&self, min: f64, max: f64) {
+        if let Some(band) = &self.band {
+            let mut band = band.borrow_mut();
+            if band.len() >= self.capacity {
+                band.pop_front();
+            }
+            band.push_back((min, max));
+            self.area.queue_draw();
         }
     }
 
@@ -78,7 +105,15 @@ impl MultiChart {
     }
 }
 
-fn draw(cr: &Context, width: i32, height: i32, series: &[Series], hovered: Option<usize>) {
+fn draw(
+    cr: &Context,
+    width: i32,
+    height: i32,
+    series: &[Series],
+    band: Option<std::cell::Ref<'_, VecDeque<(f64, f64)>>>,
+    band_color: ChartColor,
+    hovered: Option<usize>,
+) {
     let w = f64::from(width);
     let h = f64::from(height);
     let pad = 8.0;
@@ -91,14 +126,18 @@ fn draw(cr: &Context, width: i32, height: i32, series: &[Series], hovered: Optio
     }
 
     // 动态范围：过去 60 秒所有序列的最小/最大，再上下留 5°C padding。
-    let raw_min = data
+    let mut raw_min = data
         .iter()
         .flat_map(|series| series.points.iter().copied())
         .fold(f64::INFINITY, f64::min);
-    let raw_max = data
+    let mut raw_max = data
         .iter()
         .flat_map(|series| series.points.iter().copied())
         .fold(f64::NEG_INFINITY, f64::max);
+    if let Some(band) = &band {
+        raw_min = band.iter().map(|(low, _)| *low).fold(raw_min, f64::min);
+        raw_max = band.iter().map(|(_, high)| *high).fold(raw_max, f64::max);
+    }
     let min = raw_min - 5.0;
     let max = raw_max + 5.0;
     let span = (max - min).max(5.0);
@@ -122,7 +161,24 @@ fn draw(cr: &Context, width: i32, height: i32, series: &[Series], hovered: Optio
         |index: usize, len: usize| pad + index as f64 * (w - pad * 2.0) / (len - 1).max(1) as f64;
     let y_of = |value: f64| h - pad - ((value - min) / span) * (h - pad * 2.0);
 
-    // 以每列最高温度画一条“包络”渐变填充，避免 16 条填充互相遮盖。
+    // CPU min/max 背景带：不画 16 条重复曲线，只保留统计包络。
+    if let Some(band) = &band {
+        if band.len() >= 2 {
+            let count = band.len();
+            cr.move_to(x_of(0, count), y_of(band[0].1));
+            for (index, (_, high)) in band.iter().enumerate() {
+                cr.line_to(x_of(index, count), y_of(*high));
+            }
+            for (index, (low, _)) in band.iter().enumerate().rev() {
+                cr.line_to(x_of(index, count), y_of(*low));
+            }
+            cr.close_path();
+            cr.set_source_rgba(band_color.0, band_color.1, band_color.2, 0.16);
+            let _ = cr.fill();
+        }
+    }
+
+    // 以每列最高温度画一条“包络”渐变填充，避免多条填充互相遮盖。
     let max_len = data
         .iter()
         .map(|series| series.points.len())

@@ -741,6 +741,8 @@ impl OwnedDevice {
 - **v3.3 存储协议栈**：`hwinfo_storage_disk_t` 追加 physical/transport/protocol/note；
   C 基于盘名 + `dev.umass.*.%pnpinfo` 判定 NVMe/PCIe、SATA/AHCI、USB/BOT/UASP；
   GUI 存储页画协议栈并关联 nvme0 PCIe Link，BOT 降级提示。
+- **v5.4.1 聚合去噪**：图表 CPU 均温/最高/GPU + min/max 背景带；传感器表 16 核聚合为
+  CPU 核心组一行、移除重复频率行；逐核负载默认折叠 Expander。
 - **v5.4.0 逐核 CPU 负载**：`kern.cp_times` 差分 C 采集 + mutex、首帧无效、回绕处理；
   Rust `CpuLoad`/JSON、GUI 16 核 Grid 的 LevelBar 与 min/max/avg，1s 更新不重建控件。
 - **v5.3.0 HWiNFO 风格 UI**：摘要 Tab（Frame+Grid 卡片矩阵）、传感器多列表格

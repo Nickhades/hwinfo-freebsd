@@ -65,8 +65,12 @@ pub fn build_page(
     container.append(&section(tr("风扇 / 频率", "Fans / frequency")));
     let bars = sensor_bars::build(container, sensors);
 
-    container.append(&section(tr("CPU 负载", "CPU load")));
-    let loads = cpu_load_grid::build(container, model);
+    let load_expander = gtk::Expander::new(Some(tr("CPU 负载 · 逐核", "CPU load · per core")));
+    let load_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    let loads = cpu_load_grid::build(&load_box, model);
+    load_expander.set_child(Some(&load_box));
+    load_expander.set_expanded(false);
+    container.append(&load_expander);
     container.append(&section(tr("传感器表", "Sensor table")));
     let table = sensor_table::build(container, sensors, pinned);
 

@@ -110,11 +110,11 @@ gui/src/{main,app}.rs,
                       system_info_card,
                       nvme_health,overview_page,sensor_page,storage_page,storage_protocol,
                       summary_page,summary_cards,summary_inventory,summary_extra,
-                      sensor_table,sensor_table_format,overview_metrics,cpu_load_grid,
+                      sensor_table,sensor_table_format,sensor_table_group,overview_metrics,cpu_load_grid,
                       detail_common,detail_cpu,detail_cpu_group,detail_device,
                       detail_device_deep,detail_overview,detail_usb,detail_storage}.rs}
 assets/icon/icon.svg
-docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar,gui-v5-en-overview,gui-v5-en-storage,gui-v5-summary,gui-v5-sensor-table,gui-v5-detail-frame,gui-v5-cpu-load}.png
+docs/screenshots/{gui-light,gui-dark,gui-sensors,gui-devices,gui-devices-filter,gui-cpuid,gui-storage,gui-v35-overview,gui-v35-sensors,gui-v35-tree,gui-v35-nvidia,gui-v35-battery-trend,gui-v5-search,gui-v5-chart-hover,gui-v5-pinned,gui-v5-cpu-grid,gui-v5-statusbar,gui-v5-en-overview,gui-v5-en-storage,gui-v5-summary,gui-v5-sensor-table,gui-v5-detail-frame,gui-v5-cpu-load,gui-v5-cpu-chart-agg,gui-v5-sensor-grouped}.png
 install.sh                          # FreeBSD 一键安装/依赖检查/下载校验/卸载
 docs/ROADMAP.md
 README.en.md
@@ -484,6 +484,18 @@ W1 全部落地（C 树层 + Rust 安全封装 + CLI + 冒烟测试）。已验�
   GUI 36 次 Tab 切换 + 5 次刷新（无 ASan/UBSan 报告）；普通 `cargo test` 仍 28 项全绿。
 - 注意：这不是“无内存泄漏”证明，只是 C 层 ASan/UBSan 边界与非法访问验证；
   LeakSanitizer 在 FreeBSD 当前不可用。
+
+### 逐核负载聚合 / 去噪（v5.4.1，本地）
+
+- `sensor_chart` 不再画 16 条线：CPU 均温 + CPU 最高 + GPU 三序列，
+  min/max 用 `multi_chart` 的半透明背景带；图例只保留三项。
+- `sensor_table` 将 `dev.cpu.*.temperature` 聚合成 `CPU 核心组 (16)` 一行
+  （当前/最小/最大/平均 + 进度条），移除表内重复的 `Current CPU frequency`。
+- 逐核 CPU 负载默认收进 `gtk::Expander`（默认折叠），打开才显示 16 行。
+- `sensor_table_group` 负责分组、名字与聚合；`sensor_table_format` 负责值/状态色。
+- 文件：`sensor_chart 170`、`sensor_table 181`、`sensor_table_group 98`、
+  `multi_chart 247`；全仓 35 项测试、fmt/clippy 全绿。
+- 截图：`gui-v5-cpu-chart-agg.png`、`gui-v5-sensor-grouped.png`。
 
 ### 逐核 CPU 负载（v5.4.0，本地）
 

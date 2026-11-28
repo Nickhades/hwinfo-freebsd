@@ -1,199 +1,170 @@
-//! CPU 核心温度大图 + 图例（v2.5）：多序列叠图，替换每核一行折线。
+//! CPU 温度聚合图（v5.4）：CPU 均温 + CPU 最高 + min/max 背景带 + GPU。
 
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use core_rs::i18n::tr;
 use core_rs::model::{GpuInfo, SensorKind, SensorReading};
 
 use super::multi_chart::{ChartColor, MultiChart};
 
+const CPU_COLOR: ChartColor = (0.302, 0.671, 0.969);
+const CPU_MAX_COLOR: ChartColor = (0.969, 0.769, 0.302);
 const GPU_COLOR: ChartColor = (0.608, 0.349, 0.714);
-
-const PALETTE: [ChartColor; 16] = [
-    (0.302, 0.671, 0.969),
-    (0.694, 0.592, 0.988),
-    (1.000, 0.663, 0.302),
-    (0.220, 0.851, 0.663),
-    (0.412, 0.859, 0.486),
-    (0.976, 0.514, 0.514),
-    (0.969, 0.769, 0.302),
-    (0.427, 0.753, 0.973),
-    (0.851, 0.596, 0.988),
-    (0.973, 0.729, 0.494),
-    (0.514, 0.949, 0.804),
-    (0.749, 0.910, 0.514),
-    (0.973, 0.596, 0.749),
-    (0.678, 0.769, 0.973),
-    (0.851, 0.812, 0.690),
-    (0.690, 0.886, 0.886),
-];
-
-pub struct LegendItem {
-    pub name: String,
-    pub label: gtk::Label,
-}
 
 pub struct ChartPanel {
     chart: MultiChart,
-    pub legend: Vec<LegendItem>,
-    names: Vec<String>,
+    avg_label: gtk::Label,
+    max_label: gtk::Label,
+    gpu_label: Option<gtk::Label>,
+    cpu_names: Vec<String>,
     gpu_index: Option<usize>,
-    gpu_legend: Option<LegendItem>,
 }
 
-/// 构建 CPU 核心温度叠图；没有 CPU 温度传感器时返回 None。
+/// 构建 CPU 温度聚合图；没有 CPU 温度传感器时返回 None。
 pub fn build(
     container: &gtk::Box,
     sensors: &[SensorReading],
     gpu: Option<&GpuInfo>,
 ) -> Option<ChartPanel> {
-    let mut selected: Vec<&SensorReading> = sensors
+    let cpu_names: Vec<String> = sensors
         .iter()
         .filter(|sensor| sensor.kind == SensorKind::Temperature && is_cpu_core(sensor))
+        .map(|sensor| sensor.name.clone())
         .collect();
-    if selected.len() < 2 {
+    if cpu_names.is_empty() {
         return None;
     }
-    selected.truncate(PALETTE.len());
-    selected.sort_by_key(|a| core_sort_key(a));
-
+    let values = cpu_values(sensors, &cpu_names);
+    let (avg, max) = aggregate(&values);
     let gpu_temp = gpu.and_then(|gpu| gpu.temp_c);
-    let mut specs: Vec<(String, ChartColor)> = selected
-        .iter()
-        .enumerate()
-        .map(|(index, sensor)| (short_name(sensor), PALETTE[index]))
-        .collect();
-    let mut initial: Vec<f64> = selected.iter().map(|sensor| sensor.value).collect();
+    let mut specs = vec![
+        (tr("CPU 均温", "CPU avg").to_owned(), CPU_COLOR),
+        (tr("CPU 最高", "CPU max").to_owned(), CPU_MAX_COLOR),
+    ];
+    let mut initial = vec![avg, max];
     let gpu_index = gpu_temp.map(|temp| {
-        specs.push(("GPU".to_owned(), GPU_COLOR));
+        specs.push((tr("GPU", "GPU").to_owned(), GPU_COLOR));
         initial.push(f64::from(temp));
-        selected.len()
+        2
     });
-    let chart = MultiChart::new(&specs, &initial, 60);
+    let chart = MultiChart::with_band(&specs, &initial, 60, Some(CPU_COLOR), CPU_COLOR);
+    chart.push_band(
+        values.iter().copied().fold(f64::MAX, f64::min),
+        values.iter().copied().fold(f64::MIN, f64::max),
+    );
 
     let card = gtk::Box::new(gtk::Orientation::Vertical, 8);
     card.add_css_class("card");
-    let heading = gtk::Label::new(Some(if gpu_index.is_some() {
-        "CPU 核心 + AMD GPU 温度 · 最近 60 秒"
-    } else {
-        "CPU 核心温度 · 最近 60 秒"
-    }));
+    let heading = gtk::Label::new(Some(tr(
+        "CPU 平均 / 最高温度 · 最近 60 秒",
+        "CPU avg / max temperature · last 60s",
+    )));
     heading.set_xalign(0.0);
     heading.add_css_class("metric-title");
     card.append(&heading);
     card.append(&chart.widget());
 
-    let legend = gtk::FlowBox::builder()
-        .max_children_per_line(8)
-        .selection_mode(gtk::SelectionMode::None)
-        .column_spacing(12)
-        .row_spacing(4)
-        .build();
-    let mut items = Vec::with_capacity(selected.len());
-    for (index, sensor) in selected.iter().enumerate() {
-        let color = PALETTE[index % PALETTE.len()];
-        let label = gtk::Label::new(None);
-        label.set_markup(&format!(
-            "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> {} {:.1}°C",
-            (color.0 * 255.0) as u8,
-            (color.1 * 255.0) as u8,
-            (color.2 * 255.0) as u8,
-            short_name(sensor),
-            sensor.value
-        ));
-        label.add_css_class("subtitle");
-        legend.insert(&label, -1);
-        items.push(LegendItem {
-            name: sensor.name.clone(),
-            label,
-        });
-    }
-    let mut gpu_legend = None;
-    if let (Some(_index), Some(_gpu)) = (gpu_index, gpu) {
-        let label = gtk::Label::new(None);
-        label.set_markup(&format!(
-            "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> AMD GPU {:.1}°C",
-            (GPU_COLOR.0 * 255.0) as u8,
-            (GPU_COLOR.1 * 255.0) as u8,
-            (GPU_COLOR.2 * 255.0) as u8,
-            gpu_temp.unwrap_or(0.0)
-        ));
-        label.add_css_class("subtitle");
-        legend.insert(&label, -1);
-        gpu_legend = Some(LegendItem {
-            name: "gpu.amdgpu.temperature".to_owned(),
-            label,
-        });
-    }
+    let legend = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    let avg_label = legend_label(
+        CPU_COLOR,
+        &format!("{} {avg:.1}°C", tr("CPU 均温", "CPU avg")),
+    );
+    let max_label = legend_label(
+        CPU_MAX_COLOR,
+        &format!("{} {max:.1}°C", tr("CPU 最高", "CPU max")),
+    );
+    legend.append(&avg_label);
+    legend.append(&max_label);
+    let gpu_label = gpu_temp.map(|temp| {
+        let label = legend_label(GPU_COLOR, &format!("GPU {temp:.1}°C"));
+        legend.append(&label);
+        label
+    });
     card.append(&legend);
     container.append(&card);
+
     Some(ChartPanel {
         chart,
-        legend: items,
-        names: selected.iter().map(|sensor| sensor.name.clone()).collect(),
+        avg_label,
+        max_label,
+        gpu_label,
+        cpu_names,
         gpu_index,
-        gpu_legend,
     })
 }
 
 impl ChartPanel {
     pub fn update(&self, sensors: &[SensorReading], gpu: Option<&GpuInfo>) {
-        if let (Some(index), Some(temp)) = (self.gpu_index, gpu.and_then(|gpu| gpu.temp_c)) {
-            self.chart.push(index, f64::from(temp));
-            if let Some(item) = &self.gpu_legend {
-                item.label.set_markup(&format!(
-                    "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> AMD GPU {temp:.1}°C",
+        let values = cpu_values(sensors, &self.cpu_names);
+        if values.is_empty() {
+            return;
+        }
+        let (avg, max) = aggregate(&values);
+        self.chart.push(0, avg);
+        self.chart.push(1, max);
+        self.chart.push_band(
+            values.iter().copied().fold(f64::MAX, f64::min),
+            values.iter().copied().fold(f64::MIN, f64::max),
+        );
+        self.avg_label.set_markup(&format!(
+            "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> {} {avg:.1}°C",
+            (CPU_COLOR.0 * 255.0) as u8,
+            (CPU_COLOR.1 * 255.0) as u8,
+            (CPU_COLOR.2 * 255.0) as u8,
+            tr("CPU 均温", "CPU avg")
+        ));
+        self.max_label.set_markup(&format!(
+            "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> {} {max:.1}°C",
+            (CPU_MAX_COLOR.0 * 255.0) as u8,
+            (CPU_MAX_COLOR.1 * 255.0) as u8,
+            (CPU_MAX_COLOR.2 * 255.0) as u8,
+            tr("CPU 最高", "CPU max")
+        ));
+        if let (Some(index), Some(label)) = (self.gpu_index, &self.gpu_label) {
+            if let Some(temp) = gpu.and_then(|gpu| gpu.temp_c) {
+                self.chart.push(index, f64::from(temp));
+                label.set_markup(&format!(
+                    "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> GPU {temp:.1}°C",
                     (GPU_COLOR.0 * 255.0) as u8,
                     (GPU_COLOR.1 * 255.0) as u8,
-                    (GPU_COLOR.2 * 255.0) as u8,
+                    (GPU_COLOR.2 * 255.0) as u8
                 ));
-            }
-        }
-        for (index, name) in self.names.iter().enumerate() {
-            if let Some(sensor) = sensors.iter().find(|sensor| sensor.name == *name) {
-                self.chart.push(index, sensor.value);
-                if let Some(item) = self.legend.iter().find(|item| item.name == *name) {
-                    let color = PALETTE[index % PALETTE.len()];
-                    item.label.set_markup(&format!(
-                        "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> {} {:.1}°C",
-                        (color.0 * 255.0) as u8,
-                        (color.1 * 255.0) as u8,
-                        (color.2 * 255.0) as u8,
-                        short_name_from_name(name),
-                        sensor.value
-                    ));
-                }
             }
         }
     }
 }
 
+fn legend_label(color: ChartColor, text: &str) -> gtk::Label {
+    let label = gtk::Label::new(Some(text));
+    label.set_markup(&format!(
+        "<span foreground=\"#{:02x}{:02x}{:02x}\">●</span> {text}",
+        (color.0 * 255.0) as u8,
+        (color.1 * 255.0) as u8,
+        (color.2 * 255.0) as u8
+    ));
+    label.add_css_class("subtitle");
+    label
+}
+
+fn cpu_values(sensors: &[SensorReading], names: &[String]) -> Vec<f64> {
+    names
+        .iter()
+        .filter_map(|name| {
+            sensors
+                .iter()
+                .find(|sensor| sensor.name == *name)
+                .map(|sensor| sensor.value)
+        })
+        .collect()
+}
+
+fn aggregate(values: &[f64]) -> (f64, f64) {
+    let avg = values.iter().sum::<f64>() / values.len() as f64;
+    let max = values.iter().copied().fold(f64::MIN, f64::max);
+    (avg, max)
+}
+
 fn is_cpu_core(sensor: &SensorReading) -> bool {
     sensor.name.starts_with("dev.cpu.") && sensor.name.ends_with(".temperature")
-}
-
-fn core_sort_key(sensor: &SensorReading) -> u32 {
-    sensor
-        .name
-        .strip_prefix("dev.cpu.")
-        .and_then(|rest| rest.strip_suffix(".temperature"))
-        .and_then(|core| core.parse().ok())
-        .unwrap_or(u32::MAX)
-}
-
-fn short_name(sensor: &SensorReading) -> String {
-    sensor
-        .name
-        .strip_prefix("dev.cpu.")
-        .and_then(|rest| rest.strip_suffix(".temperature"))
-        .map(|core| format!("Core{core}"))
-        .or_else(|| sensor.label.clone())
-        .unwrap_or_else(|| sensor.name.clone())
-}
-
-fn short_name_from_name(name: &str) -> String {
-    name.strip_prefix("dev.cpu.")
-        .and_then(|rest| rest.strip_suffix(".temperature"))
-        .map(|core| format!("Core{core}"))
-        .unwrap_or_else(|| name.to_owned())
 }
